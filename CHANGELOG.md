@@ -1,5 +1,19 @@
 # Historial de versiones
 
+## 3.0.0 — 2 de diciembre de 2026
+
+- Se habilitó la selección de hasta siete fechas consecutivas o separadas.
+- Se bloquearon fines de semana y feriados nacionales del Ecuador, además del feriado local de Quito, con un correo preparado para solicitar excepciones.
+- Platón y Aristóteles requieren aceptación y quedan como solicitudes pendientes de autorización del equipo CFC.
+- Aristóteles exige un mínimo de 40 asistentes.
+- Se agregó una guía visible de pisos, aulas, aforos y requisitos de autorización.
+- Las reservas multimarca ahora registran asistentes por marca y calculan automáticamente el total.
+- Se incorporaron motivos de reunión y distribuciones del aula mediante listas desplegables.
+- El correo incluye estado, distribución, asistentes por marca, contacto del CFC y advertencia sobre parqueaderos.
+- Se amplió el Dashboard con análisis por aula, motivo y marca.
+- Se añadió la descarga del Excel completo y del PDF semanal en formato horizontal de una página.
+- Se optimizó la interfaz completa para teléfonos y pantallas pequeñas.
+
 ## 2.3.0 — 26 de octubre de 2026
 
 - Se agregó una pestaña Dashboard con balance total de horas, personas y marcas activas.

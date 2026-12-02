@@ -130,17 +130,17 @@
                 <h3>Fecha y espacio</h3>
               </div>
               <div class="form-grid four-columns">
-                <label class="field">
-                  <span>Fecha inicial <strong>*</strong></span>
-                  <input id="date" name="date" type="date" required />
+                <div class="field field-wide date-picker-field">
+                  <span>Fechas de la reserva <strong>*</strong></span>
+                  <div class="date-add-row">
+                    <input id="date" name="date" type="date" aria-label="Fecha para añadir" />
+                    <button class="button button-secondary" id="add-date" type="button">Añadir fecha</button>
+                  </div>
+                  <input id="end-date" name="end-date" type="hidden" />
+                  <div id="selected-dates" class="selected-dates" aria-live="polite"></div>
+                  <small class="field-help">Añade hasta 7 fechas, seguidas o separadas. No se admiten fines de semana ni feriados.</small>
                   <small class="field-error"></small>
-                </label>
-                <label class="field">
-                  <span>Fecha final <strong>*</strong></span>
-                  <input id="end-date" name="end-date" type="date" required />
-                  <small class="field-help">Puedes reservar hasta 7 días consecutivos.</small>
-                  <small class="field-error"></small>
-                </label>
+                </div>
                 <label class="field">
                   <span>Piso <strong>*</strong></span>
                   <select id="floor" name="floor" required>
@@ -160,6 +160,16 @@
                   <small id="room-details" class="field-help"></small>
                   <small class="field-error"></small>
                 </label>
+              </div>
+              <aside class="room-guide" aria-label="Guía de pisos y aulas">
+                <div><strong>Piso 1</strong><span>Atenea · Manuela Sáenz</span></div>
+                <div><strong>Piso 2</strong><span>Albert Einstein · Platón <b>Autorización CFC</b></span></div>
+                <div><strong>Piso 3</strong><span>Sócrates · Leonardo da Vinci</span></div>
+                <div><strong>Piso 4</strong><span>Aristóteles <b>Autorización CFC</b></span></div>
+              </aside>
+              <div id="authorization-panel" class="authorization-panel is-hidden">
+                <strong>Esta aula requiere autorización previa del equipo CFC.</strong>
+                <label><input id="authorization-confirm" type="checkbox" /> Entiendo que la solicitud quedará pendiente de confirmación.</label>
               </div>
               <div class="form-grid three-columns">
                 <label class="field">
@@ -211,19 +221,45 @@
                   </div>
                   <small class="field-error"></small>
                 </fieldset>
+                <div id="brand-attendees" class="field field-wide brand-attendees is-hidden">
+                  <span>Asistentes por marca <strong>*</strong></span>
+                  <p class="field-help">Ingresa el parcial de cada marca; el total se calculará automáticamente.</p>
+                  <div id="brand-attendees-grid" class="brand-attendees-grid"></div>
+                  <small class="field-error"></small>
+                </div>
                 <label class="field field-wide is-hidden" id="car-department-field">
                   <span>Departamento de CAR <strong>*</strong></span>
                   <input id="car-department" name="car-department" type="text" maxlength="100" placeholder="Escribe el departamento" disabled />
                   <small class="field-error"></small>
                 </label>
-                <label class="field field-wide">
-                  <span>Tema o módulo <strong>*</strong></span>
-                  <input id="topic" name="topic" type="text" maxlength="160" required />
+                <label class="field">
+                  <span>Motivo de la reunión <strong>*</strong></span>
+                  <select id="meeting-type" required>
+                    <option value="">Selecciona un motivo</option>
+                    <option>Assessment</option><option>Inducción</option><option>Defensa PyG</option>
+                    <option>Capacitación</option><option>Reunión</option><option>Precomité</option>
+                    <option>Evaluaciones</option><option>Entrevistas</option><option>GBR</option>
+                    <option>Taller</option><option>Otro</option>
+                  </select>
+                  <small class="field-error"></small>
+                </label>
+                <label class="field is-hidden" id="topic-detail-field">
+                  <span id="topic-detail-label">Detalle <strong>*</strong></span>
+                  <input id="topic" name="topic" type="text" maxlength="160" />
                   <small class="field-error"></small>
                 </label>
                 <label class="field">
-                  <span>Número de asistentes <strong>*</strong></span>
-                  <input id="attendees" name="attendees" type="number" min="1" step="1" required />
+                  <span>Distribución del aula <strong>*</strong></span>
+                  <select id="room-layout" required>
+                    <option value="">Selecciona una distribución</option>
+                    <option>Espina</option><option>U</option><option>Auditorio</option>
+                    <option>Célula</option><option>Media célula</option><option>Aula</option>
+                  </select>
+                  <small class="field-error"></small>
+                </label>
+                <label class="field">
+                  <span>Total de asistentes <strong>*</strong></span>
+                  <input id="attendees" name="attendees" type="number" min="1" step="1" readonly required />
                   <small id="capacity-help" class="field-help">Selecciona un aula para consultar su aforo.</small>
                   <small class="field-error"></small>
                 </label>
@@ -266,7 +302,7 @@
               </label>
               <div id="email-preview" class="email-preview">
                 <p><span id="email-greeting">Buenos días</span>, <strong id="email-name"></strong>:</p>
-                <p>Con mucho gusto, te confirmo la reserva del aula <strong id="email-room-text"></strong>, ubicada en el piso <strong id="email-floor-number"></strong>, para el período y el horario indicados.</p>
+                <p id="email-confirmation-message">Con mucho gusto, te confirmo la reserva del aula <strong id="email-room-text"></strong>, ubicada en el piso <strong id="email-floor-number"></strong>, para el período y el horario indicados.</p>
 
                 <table class="reservation-email-table" aria-label="Detalle de la reserva">
                   <tbody>
@@ -277,6 +313,9 @@
                     <tr><th>DEPARTAMENTO / MARCA</th><td id="email-table-department"></td></tr>
                     <tr><th>TEMA O MÓDULO</th><td id="email-table-topic"></td></tr>
                     <tr><th>N.º DE ASISTENTES</th><td id="email-table-attendees"></td></tr>
+                    <tr><th>ASISTENTES POR MARCA</th><td id="email-table-brand-attendees"></td></tr>
+                    <tr><th>DISTRIBUCIÓN</th><td id="email-table-layout"></td></tr>
+                    <tr><th>ESTADO</th><td id="email-table-status"></td></tr>
                     <tr><th>HORARIO</th><td id="email-table-schedule"></td></tr>
                     <tr><th>TOTAL DE HORAS</th><td id="email-table-hours"></td></tr>
                     <tr><th>SOLICITANTE</th><td id="email-table-requester"></td></tr>
@@ -287,6 +326,8 @@
                 <p><strong>Adjunto te comparto las políticas de uso de las aulas y equipos del CFC.</strong></p>
                 <p>Te invitamos a ayudarnos a cuidar estos espacios, que son para el uso de todos.</p>
                 <p>Desde el Departamento de Capacitación, <strong>siempre será un gusto servirles</strong>.</p>
+                <p><strong>Toma tus precauciones necesarias: no disponemos de parqueaderos.</strong> Si vas en auto o moto, puedes encontrar opciones cercanas en la Zona Azul, Metro Parqueos del Estadio o Quicentro Norte.</p>
+                <p>Consultas: <a href="mailto:ariel.puente@kfc.com.ec">ariel.puente@kfc.com.ec</a> · <a href="tel:+593968119360">096 811 9360</a></p>
                 <p class="email-signature">Saludos,</p>
               </div>
               <textarea id="email-body" class="sr-only" readonly aria-label="Versión de texto del correo"></textarea>
@@ -308,7 +349,8 @@
             <p class="section-copy">Busca, edita, prepara el correo o elimina una reserva.</p>
           </div>
           <div class="heading-actions">
-            <button class="button button-secondary" id="export-excel" type="button">Descargar Excel</button>
+            <button class="button button-secondary" id="export-excel" type="button">Descargar Excel completo</button>
+            <button class="button button-secondary" id="export-week-pdf" type="button">PDF de esta semana</button>
             <button class="button button-primary" id="history-new" type="button">Crear reserva</button>
           </div>
         </div>
@@ -383,9 +425,20 @@
         <div class="section-heading dashboard-heading">
           <div>
             <p class="eyebrow">Indicadores</p>
-            <h2 id="dashboard-title">Dashboard de uso por marca</h2>
-            <p class="section-copy">Consulta las horas utilizadas y las personas registradas para cada marca.</p>
+            <h2 id="dashboard-title">Dashboard de uso</h2>
+            <p class="section-copy">Analiza el uso real por marca, aula y motivo de reunión.</p>
           </div>
+          <div class="dashboard-controls">
+          <label class="dashboard-period-field">
+            <span>Vista</span>
+            <select id="dashboard-mode">
+              <option value="brands">Uso por marca</option>
+              <option value="rooms">Uso por aula</option>
+              <option value="motives-room">Motivos por aula</option>
+              <option value="brands-room">Marcas por aula</option>
+              <option value="motives-brand">Motivos por marca</option>
+            </select>
+          </label>
           <label class="dashboard-period-field">
             <span>Período</span>
             <select id="dashboard-period">
@@ -394,6 +447,7 @@
               <option value="year">Este año</option>
             </select>
           </label>
+          </div>
         </div>
 
         <div class="dashboard-summary" aria-label="Balance total">
@@ -421,12 +475,27 @@
         </div>
 
         <div id="brand-dashboard-grid" class="brand-dashboard-grid" aria-live="polite"></div>
+        <div id="analytics-dashboard" class="analytics-dashboard is-hidden" aria-live="polite"></div>
       </section>
     </main>
+
+    <dialog id="closed-date-dialog" class="closed-date-dialog">
+      <form method="dialog">
+        <button class="dialog-close" aria-label="Cerrar">×</button>
+        <p class="eyebrow">Día sin atención regular</p>
+        <h3 id="closed-date-title">Fecha no disponible</h3>
+        <p id="closed-date-message"></p>
+        <p>Si necesitas una excepción, explica el motivo al equipo CFC:</p>
+        <div class="dialog-contact"><a href="mailto:ariel.puente@kfc.com.ec">ariel.puente@kfc.com.ec</a><a href="tel:+593968119360">096 811 9360</a></div>
+        <a id="closed-date-email" class="button button-primary" href="#">Solicitar excepción por correo</a>
+      </form>
+    </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <script src="assets/vendor/exceljs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

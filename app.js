@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "3.0.0";
 const STORAGE_KEY = "cfc-reservas-v1";
 const SHARED_MIGRATION_KEY = "cfc-reservas-shared-migration-v1";
 const API_ENDPOINT = "/api/reservations";
@@ -29,13 +29,13 @@ const ROOM_CATALOG = Object.freeze({
   ],
   "Piso 2": [
     { name: "Albert Einstein", type: "Sala de capacitación", capacity: 40 },
-    { name: "Platón", type: "Sala de meditación", capacity: 25 },
+    { name: "Platón", type: "Sala de meditación", capacity: 25, requiresAuthorization: true },
   ],
   "Piso 3": [
     { name: "Sócrates", type: "Sala de conferencias", capacity: 12 },
     { name: "Leonardo da Vinci", type: "Sala multiuso", capacity: 25 },
   ],
-  "Piso 4": [{ name: "Aristóteles", type: "Auditorio", capacity: 105 }],
+  "Piso 4": [{ name: "Aristóteles", type: "Auditorio", capacity: 105, minAttendees: 40, requiresAuthorization: true }],
 });
 const ROOMS_BY_FLOOR = Object.freeze(
   Object.fromEntries(Object.entries(ROOM_CATALOG).map(([floor, rooms]) => [floor, rooms.map((room) => room.name)])),
@@ -51,6 +51,7 @@ const state = {
   monthDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12),
   activeEmailId: null,
   syncInProgress: false,
+  selectedDates: [],
 };
 
 const elements = {
@@ -61,6 +62,8 @@ const elements = {
   id: document.querySelector("#reservation-id"),
   date: document.querySelector("#date"),
   endDate: document.querySelector("#end-date"),
+  addDate: document.querySelector("#add-date"),
+  selectedDates: document.querySelector("#selected-dates"),
   floor: document.querySelector("#floor"),
   room: document.querySelector("#room"),
   roomDetails: document.querySelector("#room-details"),
@@ -72,6 +75,14 @@ const elements = {
   brandInputs: [...document.querySelectorAll('input[name="brands"]')],
   carDepartmentField: document.querySelector("#car-department-field"),
   carDepartment: document.querySelector("#car-department"),
+  brandAttendees: document.querySelector("#brand-attendees"),
+  brandAttendeesGrid: document.querySelector("#brand-attendees-grid"),
+  meetingType: document.querySelector("#meeting-type"),
+  topicDetailField: document.querySelector("#topic-detail-field"),
+  topicDetailLabel: document.querySelector("#topic-detail-label"),
+  roomLayout: document.querySelector("#room-layout"),
+  authorizationPanel: document.querySelector("#authorization-panel"),
+  authorizationConfirm: document.querySelector("#authorization-confirm"),
   topic: document.querySelector("#topic"),
   attendees: document.querySelector("#attendees"),
   capacityHelp: document.querySelector("#capacity-help"),
@@ -106,22 +117,32 @@ const elements = {
   emailName: document.querySelector("#email-name"),
   emailRoomText: document.querySelector("#email-room-text"),
   emailFloorNumber: document.querySelector("#email-floor-number"),
+  emailConfirmationMessage: document.querySelector("#email-confirmation-message"),
   emailTableTitle: document.querySelector("#email-table-title"),
   emailTableDate: document.querySelector("#email-table-date"),
   emailTableResponsible: document.querySelector("#email-table-responsible"),
   emailTableDepartment: document.querySelector("#email-table-department"),
   emailTableTopic: document.querySelector("#email-table-topic"),
   emailTableAttendees: document.querySelector("#email-table-attendees"),
+  emailTableBrandAttendees: document.querySelector("#email-table-brand-attendees"),
+  emailTableLayout: document.querySelector("#email-table-layout"),
+  emailTableStatus: document.querySelector("#email-table-status"),
   emailTableSchedule: document.querySelector("#email-table-schedule"),
   emailTableHours: document.querySelector("#email-table-hours"),
   emailTableRequester: document.querySelector("#email-table-requester"),
   openEmail: document.querySelector("#open-email"),
   dashboardPeriod: document.querySelector("#dashboard-period"),
+  dashboardMode: document.querySelector("#dashboard-mode"),
+  analyticsDashboard: document.querySelector("#analytics-dashboard"),
   dashboardTotalHours: document.querySelector("#dashboard-total-hours"),
   dashboardTotalPeople: document.querySelector("#dashboard-total-people"),
   dashboardActiveBrands: document.querySelector("#dashboard-active-brands"),
   dashboardUnclassified: document.querySelector("#dashboard-unclassified"),
   brandDashboardGrid: document.querySelector("#brand-dashboard-grid"),
+  closedDateDialog: document.querySelector("#closed-date-dialog"),
+  closedDateTitle: document.querySelector("#closed-date-title"),
+  closedDateMessage: document.querySelector("#closed-date-message"),
+  closedDateEmail: document.querySelector("#closed-date-email"),
   toast: document.querySelector("#toast"),
 };
 
@@ -129,6 +150,8 @@ initialize();
 
 async function initialize() {
   setDefaultFormValues();
+  updateDepartmentField();
+  updateTopicField();
   bindEvents();
   populateRoomSelect(elements.calendarRoom, "");
   renderAll();
@@ -165,11 +188,14 @@ function bindEvents() {
     updateRoomDetails();
     updateAvailability();
   });
-  elements.date.addEventListener("change", () => {
-    updateEndDateLimits();
-    updateAvailability();
+  elements.date.addEventListener("change", handleDateSelection);
+  elements.addDate.addEventListener("click", addSelectedDate);
+  elements.selectedDates.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-remove-date]");
+    if (!button || elements.id.value) return;
+    state.selectedDates = state.selectedDates.filter((date) => date !== button.dataset.removeDate);
+    syncSelectedDates();
   });
-  elements.endDate.addEventListener("change", updateAvailability);
   elements.room.addEventListener("change", () => {
     updateRoomDetails();
     updateAvailability();
@@ -177,6 +203,7 @@ function bindEvents() {
   elements.startTime.addEventListener("input", updateTimeSummary);
   elements.endTime.addEventListener("input", updateTimeSummary);
   elements.brandInputs.forEach((input) => input.addEventListener("change", updateDepartmentField));
+  elements.meetingType.addEventListener("change", updateTopicField);
   elements.form.addEventListener("submit", handleSubmit);
   elements.cancelEdit.addEventListener("click", resetForm);
 
@@ -190,7 +217,9 @@ function bindEvents() {
   elements.historyFloor.addEventListener("change", renderHistory);
   elements.historyPeriod.addEventListener("change", renderHistory);
   elements.dashboardPeriod.addEventListener("change", renderDashboard);
+  elements.dashboardMode.addEventListener("change", renderDashboard);
   document.querySelector("#export-excel").addEventListener("click", exportExcel);
+  document.querySelector("#export-week-pdf").addEventListener("click", exportWeeklyPdf);
   document.querySelector("#copy-email").addEventListener("click", copyEmailMessage);
   elements.openEmail.addEventListener("click", openFormattedEmail);
   window.addEventListener("storage", synchronizeStoredReservations);
@@ -216,7 +245,20 @@ function migrateStoredReservation(item) {
   if (!item || typeof item !== "object") return item;
   const room = LEGACY_ROOM_NAMES[item.room] || item.room;
   const brands = getReservationBrands(item);
-  return { ...item, room, brands, appVersion: APP_VERSION };
+  const brandAttendees = item.brandAttendees && typeof item.brandAttendees === "object"
+    ? item.brandAttendees
+    : distributeLegacyAttendees(brands, Number(item.attendees || 0));
+  const roomDetails = getRoomDetails(item.floor, room);
+  return {
+    ...item,
+    room,
+    brands,
+    brandAttendees,
+    meetingType: item.meetingType || item.topic || "Otro",
+    layout: item.layout || "Aula",
+    authorizationStatus: item.authorizationStatus || (roomDetails?.requiresAuthorization ? "Pendiente CFC" : "Confirmada"),
+    appVersion: APP_VERSION,
+  };
 }
 
 function isValidStoredReservation(item) {
@@ -334,10 +376,11 @@ function startNewReservation() {
 
 function setDefaultFormValues() {
   const today = formatDateKey(new Date());
-  elements.date.value = today;
-  elements.endDate.value = today;
-  elements.endDate.disabled = false;
-  updateEndDateLimits();
+  elements.date.min = today;
+  elements.date.value = "";
+  elements.endDate.value = "";
+  state.selectedDates = [];
+  syncSelectedDates();
   elements.startTime.value = "08:00";
   elements.endTime.value = "09:00";
   updateTimeSummary();
@@ -349,13 +392,17 @@ function resetForm() {
   elements.formTitle.textContent = "Nueva reserva";
   elements.saveButton.textContent = "Guardar reserva";
   elements.cancelEdit.classList.add("is-hidden");
-  elements.endDate.disabled = false;
+  elements.addDate.disabled = false;
   elements.room.disabled = true;
   elements.room.innerHTML = '<option value="">Selecciona primero el piso</option>';
   elements.roomDetails.textContent = "";
   elements.capacityHelp.textContent = "Selecciona un aula para consultar su aforo.";
   elements.attendees.removeAttribute("max");
+  elements.attendees.removeAttribute("min");
+  elements.authorizationPanel.classList.add("is-hidden");
+  elements.authorizationConfirm.checked = false;
   updateDepartmentField();
+  updateTopicField();
   clearFieldErrors();
   elements.availability.textContent = "";
   elements.availability.className = "availability-message";
@@ -363,16 +410,49 @@ function resetForm() {
 }
 
 function updateDepartmentField() {
-  const isCar = getSelectedBrands().includes("CAR");
+  const brands = getSelectedBrands();
+  const isCar = brands.includes("CAR");
   elements.carDepartmentField.classList.toggle("is-hidden", !isCar);
   elements.carDepartment.disabled = !isCar;
   elements.carDepartment.required = isCar;
   if (!isCar) elements.carDepartment.value = "";
-  if (!isCar) {
-    elements.carDepartmentField.classList.remove("has-error");
-    const error = elements.carDepartmentField.querySelector(".field-error");
-    if (error) error.textContent = "";
-  }
+  elements.brandAttendees.classList.toggle("is-hidden", !brands.length);
+  const existing = {};
+  elements.brandAttendeesGrid.querySelectorAll("[data-brand-attendees]").forEach((input) => {
+    existing[input.dataset.brandAttendees] = Number(input.value || 0);
+  });
+  elements.brandAttendeesGrid.innerHTML = brands.map((brand) => `
+    <label><span>${escapeHtml(brand)}</span><input type="number" min="0" step="1" value="${existing[brand] || ""}" data-brand-attendees="${escapeHtml(brand)}" aria-label="Asistentes de ${escapeHtml(brand)}" /></label>
+  `).join("");
+  elements.brandAttendeesGrid.querySelectorAll("input").forEach((input) => input.addEventListener("input", updateAttendeeTotal));
+  updateAttendeeTotal();
+}
+
+function updateTopicField() {
+  const needsDetail = ["Taller", "Otro"].includes(elements.meetingType.value);
+  elements.topicDetailField.classList.toggle("is-hidden", !needsDetail);
+  elements.topic.disabled = !needsDetail;
+  elements.topic.required = needsDetail;
+  elements.topicDetailLabel.innerHTML = elements.meetingType.value === "Taller" ? "Nombre del taller <strong>*</strong>" : "Detalle del motivo <strong>*</strong>";
+  if (!needsDetail) elements.topic.value = "";
+}
+
+function updateAttendeeTotal() {
+  const total = [...elements.brandAttendeesGrid.querySelectorAll("[data-brand-attendees]")]
+    .reduce((sum, input) => sum + Number(input.value || 0), 0);
+  elements.attendees.value = total || "";
+}
+
+function getBrandAttendeesFromForm() {
+  return Object.fromEntries([...elements.brandAttendeesGrid.querySelectorAll("[data-brand-attendees]")]
+    .map((input) => [input.dataset.brandAttendees, Number(input.value || 0)]));
+}
+
+function distributeLegacyAttendees(brands, total) {
+  if (!brands.length) return {};
+  const base = Math.floor(total / brands.length);
+  let remainder = total - (base * brands.length);
+  return Object.fromEntries(brands.map((brand) => [brand, base + (remainder-- > 0 ? 1 : 0)]));
 }
 
 function getSelectedBrands() {
@@ -410,22 +490,94 @@ function formatDepartment(item) {
     .join(" · ");
 }
 
+function formatBrandAttendees(item) {
+  const allocation = item.brandAttendees || distributeLegacyAttendees(getReservationBrands(item), Number(item.attendees || 0));
+  return getReservationBrands(item).map((brand) => `${brand}: ${Number(allocation[brand] || 0)}`).join(" · ");
+}
+
 function updateEndDateLimits() {
-  if (!elements.date.value) {
-    elements.endDate.min = "";
-    elements.endDate.max = "";
+  elements.endDate.value = state.selectedDates.at(-1) || "";
+}
+
+function handleDateSelection() {
+  if (elements.date.value) addSelectedDate();
+}
+
+function addSelectedDate() {
+  const date = elements.date.value;
+  if (!date) return;
+  const closed = getClosedDateReason(date);
+  if (closed) {
+    showClosedDateDialog(date, closed);
+    elements.date.value = "";
     return;
   }
-  const maximumDate = formatDateKey(addDays(parseLocalDate(elements.date.value), MAX_RESERVATION_DAYS - 1));
-  elements.endDate.min = elements.date.value;
-  elements.endDate.max = maximumDate;
-  if (
-    !elements.endDate.value ||
-    elements.endDate.value < elements.date.value ||
-    elements.endDate.value > maximumDate
-  ) {
-    elements.endDate.value = elements.date.value;
-  }
+  if (state.selectedDates.includes(date)) return showToast("Esa fecha ya está seleccionada.");
+  if (state.selectedDates.length >= MAX_RESERVATION_DAYS) return showToast("Puedes seleccionar un máximo de 7 fechas.");
+  state.selectedDates = [...state.selectedDates, date].sort();
+  elements.date.value = "";
+  syncSelectedDates();
+}
+
+function syncSelectedDates() {
+  elements.endDate.value = state.selectedDates.at(-1) || "";
+  elements.selectedDates.innerHTML = state.selectedDates.length
+    ? state.selectedDates.map((date) => `<span class="date-chip">${escapeHtml(formatCompactDate(date))}<button type="button" data-remove-date="${date}" aria-label="Quitar ${escapeHtml(formatCompactDate(date))}">×</button></span>`).join("")
+    : '<span class="selected-dates-empty">Aún no has añadido fechas.</span>';
+  updateAvailability();
+}
+
+function showClosedDateDialog(date, reason) {
+  const formatted = formatLongDate(date);
+  elements.closedDateTitle.textContent = `${formatted}: sin atención regular`;
+  elements.closedDateMessage.textContent = reason;
+  const subject = encodeURIComponent(`Solicitud excepcional de reserva CFC | ${formatted}`);
+  const body = encodeURIComponent(`Buenos días, equipo CFC:\n\nSolicito su autorización para reservar un aula el ${formatted}, fecha sin atención regular.\n\nMotivo de la solicitud:\n\nAula requerida:\nHorario:\nCantidad de personas:\nResponsable:\n\nGracias.`);
+  elements.closedDateEmail.href = `mailto:ariel.puente@kfc.com.ec?subject=${subject}&body=${body}`;
+  if (elements.closedDateDialog.showModal) elements.closedDateDialog.showModal();
+}
+
+function getClosedDateReason(dateKey) {
+  const date = parseLocalDate(dateKey);
+  if ([0, 6].includes(date.getDay())) return "Los sábados y domingos no existe atención regular.";
+  const holiday = getEcuadorHolidays(date.getFullYear()).get(dateKey);
+  return holiday ? `La fecha corresponde al feriado de ${holiday}.` : "";
+}
+
+function getEcuadorHolidays(year) {
+  const holidays = new Map();
+  const add = (date, name, movable = true) => {
+    let observed = new Date(date);
+    if (movable) {
+      const day = observed.getDay();
+      if (day === 2) observed = addDays(observed, -1);
+      else if (day === 3 || day === 4) observed = addDays(observed, 5 - day);
+      else if (day === 6) observed = addDays(observed, -1);
+      else if (day === 0) observed = addDays(observed, 1);
+    }
+    holidays.set(formatDateKey(observed), name);
+  };
+  add(new Date(year, 0, 1, 12), "Año Nuevo", false);
+  const easter = getEasterSunday(year);
+  holidays.set(formatDateKey(addDays(easter, -48)), "Carnaval");
+  holidays.set(formatDateKey(addDays(easter, -47)), "Carnaval");
+  holidays.set(formatDateKey(addDays(easter, -2)), "Viernes Santo");
+  add(new Date(year, 4, 1, 12), "Día del Trabajo");
+  add(new Date(year, 4, 24, 12), "Batalla de Pichincha");
+  add(new Date(year, 7, 10, 12), "Primer Grito de Independencia");
+  add(new Date(year, 9, 9, 12), "Independencia de Guayaquil");
+  add(new Date(year, 10, 2, 12), "Día de Difuntos");
+  add(new Date(year, 10, 3, 12), "Independencia de Cuenca");
+  add(new Date(year, 11, 6, 12), "Fundación de Quito");
+  add(new Date(year, 11, 25, 12), "Navidad", false);
+  return holidays;
+}
+
+function getEasterSunday(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return new Date(year, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1, 12);
 }
 
 function populateRoomSelect(select, floor, placeholderForForm = false) {
@@ -460,11 +612,18 @@ function updateRoomDetails() {
     elements.roomDetails.textContent = "";
     elements.capacityHelp.textContent = "Selecciona un aula para consultar su aforo.";
     elements.attendees.removeAttribute("max");
+    elements.attendees.removeAttribute("min");
+    elements.authorizationPanel.classList.add("is-hidden");
     return;
   }
-  elements.roomDetails.textContent = `${room.type}. Aforo máximo: ${room.capacity} personas.`;
-  elements.capacityHelp.textContent = `Máximo permitido para ${room.name}: ${room.capacity} personas.`;
+  const authorization = room.requiresAuthorization ? " Requiere autorización previa del equipo CFC." : "";
+  const minimum = room.minAttendees ? ` Mínimo: ${room.minAttendees} personas.` : "";
+  elements.roomDetails.textContent = `${room.type}. Aforo máximo: ${room.capacity} personas.${minimum}${authorization}`;
+  elements.capacityHelp.textContent = `Permitido para ${room.name}: ${room.minAttendees || 1} a ${room.capacity} personas.`;
   elements.attendees.max = String(room.capacity);
+  elements.attendees.min = String(room.minAttendees || 1);
+  elements.authorizationPanel.classList.toggle("is-hidden", !room.requiresAuthorization);
+  if (!room.requiresAuthorization) elements.authorizationConfirm.checked = false;
 }
 
 function updateTimeSummary() {
@@ -489,14 +648,12 @@ function formatHours(hours) {
 function updateAvailability() {
   const data = {
     id: elements.id.value,
-    date: elements.date.value,
-    endDate: elements.endDate.value,
     room: elements.room.value,
     startTime: elements.startTime.value,
     endTime: elements.endTime.value,
   };
   elements.availability.className = "availability-message";
-  const reservationDates = getReservationDateKeys(data.date, data.endDate);
+  const reservationDates = [...state.selectedDates];
   if (!reservationDates.length || !data.room || calculateHours(data.startTime, data.endTime) === null) {
     elements.availability.textContent = "";
     return;
@@ -517,17 +674,9 @@ function updateAvailability() {
 }
 
 function getReservationDateKeys(startDate, endDate) {
-  if (!startDate || !endDate) return [];
-  const start = parseLocalDate(startDate);
-  const end = parseLocalDate(endDate);
-  if (end < start) return [];
-  const dates = [];
-  for (let offset = 0; offset < MAX_RESERVATION_DAYS; offset += 1) {
-    const current = addDays(start, offset);
-    if (current > end) break;
-    dates.push(formatDateKey(current));
-  }
-  return dates.at(-1) === endDate ? dates : [];
+  if (Array.isArray(startDate)) return startDate.slice(0, MAX_RESERVATION_DAYS);
+  if (!startDate) return [];
+  return endDate && endDate !== startDate ? [startDate, endDate] : [startDate];
 }
 
 function findConflict(candidate) {
@@ -549,7 +698,7 @@ async function handleSubmit(event) {
 
   const now = new Date().toISOString();
   const existingIndex = state.reservations.findIndex((item) => item.id === data.id);
-  const { endDate, ...reservationData } = data;
+  const { dates, ...reservationData } = data;
   let reservationsToSave;
   let nextReservations;
   if (existingIndex >= 0) {
@@ -562,15 +711,16 @@ async function handleSubmit(event) {
     nextReservations = [...state.reservations];
     nextReservations[existingIndex] = updatedReservation;
   } else {
-    const reservationDates = getReservationDateKeys(data.date, endDate);
+    const reservationDates = data.dates;
     const seriesId = reservationDates.length > 1 ? createId() : "";
     reservationsToSave = reservationDates.map((date) => ({
       ...reservationData,
       id: createId(),
       date,
       seriesId,
-      seriesStart: data.date,
-      seriesEnd: endDate,
+      seriesStart: reservationDates[0],
+      seriesEnd: reservationDates.at(-1),
+      seriesDates: reservationDates,
       createdAt: now,
       updatedAt: now,
     }));
@@ -607,10 +757,13 @@ async function handleSubmit(event) {
 
 function collectFormData() {
   const brands = getSelectedBrands();
+  const selectedRoom = getRoomDetails(elements.floor.value, elements.room.value);
+  const meetingType = elements.meetingType.value;
+  const topicDetail = elements.topic.value.trim();
   return {
     id: elements.id.value,
-    date: elements.date.value,
-    endDate: elements.endDate.value,
+    date: state.selectedDates[0] || "",
+    dates: [...state.selectedDates],
     floor: elements.floor.value,
     room: elements.room.value,
     startTime: elements.startTime.value,
@@ -619,8 +772,13 @@ function collectFormData() {
     department: brands.join(", "),
     brands,
     carDepartment: brands.includes("CAR") ? elements.carDepartment.value.trim() : "",
-    topic: elements.topic.value.trim(),
+    meetingType,
+    topic: ["Taller", "Otro"].includes(meetingType) ? `${meetingType}: ${topicDetail}` : meetingType,
+    topicDetail,
+    layout: elements.roomLayout.value,
+    brandAttendees: getBrandAttendeesFromForm(),
     attendees: Number(elements.attendees.value),
+    authorizationStatus: selectedRoom?.requiresAuthorization ? "Pendiente CFC" : "Confirmada",
     facilitator: elements.facilitator.value.trim(),
     notes: elements.notes.value.trim(),
     appVersion: APP_VERSION,
@@ -630,15 +788,15 @@ function collectFormData() {
 function validateReservation(data) {
   let valid = true;
   const required = [
-    [elements.date, data.date, "Selecciona la fecha inicial."],
-    [elements.endDate, data.endDate, "Selecciona la fecha final."],
+    [elements.date, data.dates.length, "Añade al menos una fecha."],
     [elements.floor, data.floor, "Selecciona el piso."],
     [elements.room, data.room, "Selecciona el aula."],
     [elements.startTime, data.startTime, "Indica la hora de inicio."],
     [elements.endTime, data.endTime, "Indica la hora de fin."],
     [elements.responsible, data.responsible, "Indica el responsable."],
     [elements.brandField, data.brands.length, "Selecciona al menos una marca o departamento."],
-    [elements.topic, data.topic, "Indica el tema o módulo."],
+    [elements.meetingType, data.meetingType, "Selecciona el motivo de la reunión."],
+    [elements.roomLayout, data.layout, "Selecciona la distribución del aula."],
     [elements.attendees, data.attendees > 0, "Ingresa al menos un asistente."],
   ];
 
@@ -654,6 +812,16 @@ function validateReservation(data) {
     valid = false;
   }
 
+  if (["Taller", "Otro"].includes(data.meetingType) && !data.topicDetail) {
+    setFieldError(elements.topic, data.meetingType === "Taller" ? "Escribe el nombre del taller." : "Detalla el motivo.");
+    valid = false;
+  }
+
+  if (Object.values(data.brandAttendees).some((value) => value <= 0) || Object.keys(data.brandAttendees).length !== data.brands.length) {
+    setFieldError(elements.brandAttendees, "Ingresa una cantidad mayor que cero para cada marca.");
+    valid = false;
+  }
+
   const selectedRoom = getRoomDetails(data.floor, data.room);
   if (selectedRoom && data.attendees > selectedRoom.capacity) {
     setFieldError(
@@ -662,17 +830,22 @@ function validateReservation(data) {
     );
     valid = false;
   }
+  if (selectedRoom?.minAttendees && data.attendees < selectedRoom.minAttendees) {
+    setFieldError(elements.attendees, `${selectedRoom.name} requiere un mínimo de ${selectedRoom.minAttendees} personas.`);
+    valid = false;
+  }
+  if (selectedRoom?.requiresAuthorization && !elements.authorizationConfirm.checked) {
+    elements.authorizationPanel.classList.add("has-error");
+    showToast("Confirma que entiendes el proceso de autorización del CFC.");
+    valid = false;
+  }
 
   if (data.startTime && data.endTime && calculateHours(data.startTime, data.endTime) === null) {
     setFieldError(elements.endTime, "La hora de fin debe ser posterior a la hora de inicio.");
     valid = false;
   }
 
-  const reservationDates = getReservationDateKeys(data.date, data.endDate);
-  if (data.date && data.endDate && !reservationDates.length) {
-    setFieldError(elements.endDate, `La fecha final debe estar entre la fecha inicial y un máximo de ${MAX_RESERVATION_DAYS} días.`);
-    valid = false;
-  }
+  const reservationDates = data.dates;
 
   const conflict = valid
     ? reservationDates
@@ -705,16 +878,17 @@ function setFieldError(input, message) {
 function clearFieldErrors() {
   elements.form.querySelectorAll(".field").forEach((field) => field.classList.remove("has-error"));
   elements.form.querySelectorAll(".field-error").forEach((error) => (error.textContent = ""));
+  elements.authorizationPanel.classList.remove("has-error");
 }
 
 function editReservation(id) {
   const item = state.reservations.find((reservation) => reservation.id === id);
   if (!item) return;
   elements.id.value = item.id;
-  elements.date.value = item.date;
-  elements.endDate.value = item.date;
-  updateEndDateLimits();
-  elements.endDate.disabled = true;
+  state.selectedDates = [item.date];
+  elements.date.value = "";
+  syncSelectedDates();
+  elements.addDate.disabled = true;
   elements.floor.value = item.floor;
   populateRoomSelect(elements.room, item.floor, true);
   elements.room.value = item.room;
@@ -725,8 +899,16 @@ function editReservation(id) {
   setBrandValues(item);
   elements.carDepartment.value = item.carDepartment || "";
   updateDepartmentField();
-  elements.topic.value = item.topic;
-  elements.attendees.value = item.attendees;
+  elements.meetingType.value = item.meetingType || "Otro";
+  updateTopicField();
+  elements.topic.value = item.topicDetail || (item.meetingType === "Otro" ? item.topic : "");
+  elements.roomLayout.value = item.layout || "Aula";
+  const allocation = item.brandAttendees || distributeLegacyAttendees(getReservationBrands(item), Number(item.attendees || 0));
+  elements.brandAttendeesGrid.querySelectorAll("[data-brand-attendees]").forEach((input) => {
+    input.value = allocation[input.dataset.brandAttendees] || "";
+  });
+  updateAttendeeTotal();
+  elements.authorizationConfirm.checked = Boolean(getRoomDetails(item.floor, item.room)?.requiresAuthorization);
   elements.facilitator.value = item.facilitator || "";
   elements.notes.value = item.notes || "";
   elements.formTitle.textContent = "Editar reserva";
@@ -805,6 +987,8 @@ function renderCalendar() {
           <small>${escapeHtml(item.topic)}</small>
           <small>${escapeHtml(item.responsible)}</small>
           <small><b>Marca / departamento:</b> ${escapeHtml(formatDepartment(item))}</small>
+          <small><b>Asistentes por marca:</b> ${escapeHtml(formatBrandAttendees(item))}</small>
+          ${item.authorizationStatus === "Pendiente CFC" ? '<small class="pending-badge">Pendiente de autorización CFC</small>' : ""}
           <small>${escapeHtml(item.floor)} · ${Number(item.attendees)} ${Number(item.attendees) === 1 ? "persona" : "personas"}</small>
         `;
         button.addEventListener("click", () => editReservation(item.id));
@@ -918,7 +1102,7 @@ function renderHistory() {
       <td>${escapeHtml(item.startTime)} – ${escapeHtml(item.endTime)}<small>${escapeHtml(formatHours(calculateHours(item.startTime, item.endTime)))}</small></td>
       <td><strong>${escapeHtml(item.room)}</strong><small>${escapeHtml(item.floor)}${roomDetails ? ` · ${escapeHtml(roomDetails.type)}` : ""}</small></td>
       <td>${escapeHtml(item.responsible)}<small>${escapeHtml(formatDepartment(item))}</small></td>
-      <td>${escapeHtml(item.topic)}${item.facilitator ? `<small>Facilitador: ${escapeHtml(item.facilitator)}</small>` : ""}</td>
+      <td>${escapeHtml(item.topic)}<small>${escapeHtml(item.layout || "Aula")} · ${escapeHtml(item.authorizationStatus || "Confirmada")}</small>${item.facilitator ? `<small>Facilitador: ${escapeHtml(item.facilitator)}</small>` : ""}</td>
       <td>${Number(item.attendees)}</td>
       <td>
         <div class="row-actions">
@@ -954,67 +1138,76 @@ function renderDashboard() {
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const currentYear = String(now.getFullYear());
   const period = elements.dashboardPeriod.value;
+  const mode = elements.dashboardMode.value;
   const reservations = state.reservations.filter((item) => {
     if (period === "month") return item.date.startsWith(currentMonth);
     if (period === "year") return item.date.startsWith(currentYear);
     return true;
   });
-  const totalHours = reservations.reduce(
-    (sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0),
-    0,
-  );
+  const totalHours = reservations.reduce((sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0), 0);
   const totalPeople = reservations.reduce((sum, item) => sum + Number(item.attendees || 0), 0);
-  const activeBrands = new Set(
-    reservations.flatMap(getReservationBrands).filter((brand) => BRAND_OPTIONS.includes(brand)),
-  );
-
+  const activeBrands = new Set(reservations.flatMap(getReservationBrands).filter((brand) => BRAND_OPTIONS.includes(brand)));
   elements.dashboardTotalHours.textContent = formatDashboardNumber(totalHours);
   elements.dashboardTotalPeople.textContent = new Intl.NumberFormat("es-EC").format(totalPeople);
   elements.dashboardActiveBrands.textContent = String(activeBrands.size);
-  const unclassified = reservations.filter(
-    (item) => !getReservationBrands(item).some((brand) => BRAND_OPTIONS.includes(brand)),
-  );
-  elements.dashboardUnclassified.classList.toggle("is-hidden", unclassified.length === 0);
-  elements.dashboardUnclassified.textContent = unclassified.length
-    ? `${unclassified.length} ${unclassified.length === 1 ? "reserva anterior está registrada" : "reservas anteriores están registradas"} como “Multimarca” o sin una marca reconocida. Se incluyen en el balance general; edítalas para asignarlas al detalle por marca.`
-    : "";
+  elements.dashboardUnclassified.classList.add("is-hidden");
   elements.brandDashboardGrid.innerHTML = "";
+  elements.analyticsDashboard.innerHTML = "";
+  elements.brandDashboardGrid.classList.toggle("is-hidden", mode !== "brands");
+  elements.analyticsDashboard.classList.toggle("is-hidden", mode === "brands");
 
-  BRAND_CATALOG.forEach((brand) => {
-    const brandReservations = reservations.filter((item) => getReservationBrands(item).includes(brand.name));
-    const hours = brandReservations.reduce(
-      (sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0),
-      0,
-    );
-    const people = brandReservations.reduce((sum, item) => sum + Number(item.attendees || 0), 0);
-    const percentage = totalHours ? (hours / totalHours) * 100 : 0;
-    const card = document.createElement("article");
-    card.className = `brand-dashboard-card${brandReservations.length ? " has-activity" : ""}`;
-    card.innerHTML = `
-      <div class="brand-logo-stage">
-        <img src="${escapeHtml(brand.logo)}" alt="Logo de ${escapeHtml(brand.name)}" loading="lazy" />
-      </div>
-      <div class="brand-dashboard-content">
-        <div class="brand-dashboard-title">
-          <h3>${escapeHtml(brand.name)}</h3>
-          <strong>${escapeHtml(formatDashboardNumber(percentage))}%</strong>
-        </div>
-        <div class="brand-progress" aria-label="${escapeHtml(formatDashboardNumber(percentage))}% de las horas totales">
-          <span style="width:${Math.min(percentage, 100).toFixed(2)}%"></span>
-        </div>
-        <div class="brand-metrics">
-          <div><span>Horas</span><strong>${escapeHtml(formatDashboardNumber(hours))}</strong></div>
-          <div><span>Personas</span><strong>${new Intl.NumberFormat("es-EC").format(people)}</strong></div>
-          <div><span>Reservas</span><strong>${brandReservations.length}</strong></div>
-        </div>
-      </div>
-    `;
-    elements.brandDashboardGrid.append(card);
+  if (mode === "brands") {
+    BRAND_CATALOG.forEach((brand) => {
+      const brandReservations = reservations.filter((item) => getReservationBrands(item).includes(brand.name));
+      const hours = brandReservations.reduce((sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0), 0);
+      const people = brandReservations.reduce((sum, item) => sum + Number(item.brandAttendees?.[brand.name] ?? item.attendees ?? 0), 0);
+      const percentage = totalHours ? (hours / totalHours) * 100 : 0;
+      const card = document.createElement("article");
+      card.className = `brand-dashboard-card${brandReservations.length ? " has-activity" : ""}`;
+      card.innerHTML = `<div class="brand-logo-stage"><img src="${escapeHtml(brand.logo)}" alt="Logo de ${escapeHtml(brand.name)}" loading="lazy" /></div>
+        <div class="brand-dashboard-content"><div class="brand-dashboard-title"><h3>${escapeHtml(brand.name)}</h3><strong>${formatDashboardNumber(percentage)}%</strong></div>
+        <div class="brand-progress"><span style="width:${Math.min(percentage, 100).toFixed(2)}%"></span></div>
+        <div class="brand-metrics"><div><span>Horas</span><strong>${formatDashboardNumber(hours)}</strong></div><div><span>Personas</span><strong>${new Intl.NumberFormat("es-EC").format(people)}</strong></div><div><span>Reservas</span><strong>${brandReservations.length}</strong></div></div></div>`;
+      elements.brandDashboardGrid.append(card);
+    });
+    return;
+  }
+
+  const roomNames = Object.values(ROOM_CATALOG).flat().map((room) => room.name);
+  if (mode === "rooms") {
+    const values = roomNames.map((room) => {
+      const rows = reservations.filter((item) => item.room === room);
+      return { label: room, value: rows.reduce((sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0), 0), count: rows.length };
+    });
+    renderAnalyticsGroup("Uso de aulas por horas", values, totalHours, "horas");
+    return;
+  }
+  const groups = mode === "motives-brand" ? BRAND_OPTIONS : roomNames;
+  groups.forEach((group) => {
+    const rows = reservations.filter((item) => mode === "motives-brand" ? getReservationBrands(item).includes(group) : item.room === group);
+    if (!rows.length) return;
+    const bucket = new Map();
+    rows.forEach((item) => {
+      const key = mode === "brands-room" ? getReservationBrands(item) : [item.meetingType || item.topic || "Sin clasificar"];
+      key.forEach((label) => bucket.set(label, (bucket.get(label) || 0) + (calculateHours(item.startTime, item.endTime) || 0)));
+    });
+    const subtotal = [...bucket.values()].reduce((sum, value) => sum + value, 0);
+    renderAnalyticsGroup(group, [...bucket].map(([label, value]) => ({ label, value })), subtotal, "horas");
   });
 }
-
 function formatDashboardNumber(value) {
   return new Intl.NumberFormat("es-EC", { maximumFractionDigits: 1 }).format(Math.round(value * 10) / 10);
+}
+
+function renderAnalyticsGroup(title, values, total, unit) {
+  const card = document.createElement("article");
+  card.className = "analytics-card";
+  const sorted = values.filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
+  card.innerHTML = `<h3>${escapeHtml(title)}</h3><div class="analytics-bars">${sorted.length ? sorted.map((item) => {
+    const percentage = total ? (item.value / total) * 100 : 0;
+    return `<div class="analytics-row"><div><span>${escapeHtml(item.label)}</span><strong>${formatDashboardNumber(percentage)}%</strong></div><div class="analytics-track"><span style="width:${Math.min(percentage, 100).toFixed(2)}%"></span></div><small>${formatDashboardNumber(item.value)} ${unit}${item.count != null ? ` · ${item.count} reservas` : ""}</small></div>`;
+  }).join("") : '<p class="empty-state">Sin información en este período.</p>'}</div>`;
+  elements.analyticsDashboard.append(card);
 }
 
 function showEmailPanel(id) {
@@ -1030,19 +1223,26 @@ function showEmailPanel(id) {
   elements.emailName.textContent = item.responsible;
   elements.emailRoomText.textContent = item.room;
   elements.emailFloorNumber.textContent = floorNumber;
+  if (item.authorizationStatus === "Pendiente CFC") {
+    elements.emailConfirmationMessage.textContent = `Con mucho gusto, registramos tu solicitud para el aula ${item.room}, ubicada en el piso ${floorNumber}. El equipo CFC revisará la disponibilidad y confirmará la autorización.`;
+  } else {
+    elements.emailConfirmationMessage.textContent = `Con mucho gusto, te confirmo la reserva del aula ${item.room}, ubicada en el piso ${floorNumber}, para el período y el horario indicados.`;
+  }
   elements.emailTableTitle.textContent = `RESERVA DE AULA - ${item.floor.toUpperCase()} / ${item.room.toUpperCase()}`;
   elements.emailTableDate.textContent = formatReservationPeriod(item, formatEmailDate);
   elements.emailTableResponsible.textContent = item.responsible.toUpperCase();
   elements.emailTableDepartment.textContent = formatDepartment(item).toUpperCase();
   elements.emailTableTopic.textContent = item.topic.toUpperCase();
   elements.emailTableAttendees.textContent = String(item.attendees);
+  elements.emailTableBrandAttendees.textContent = formatBrandAttendees(item).toUpperCase();
+  elements.emailTableLayout.textContent = (item.layout || "Aula").toUpperCase();
+  elements.emailTableStatus.textContent = (item.authorizationStatus || "Confirmada").toUpperCase();
   elements.emailTableSchedule.textContent = `${item.startTime} - ${item.endTime}`;
   elements.emailTableHours.textContent = formatHours(calculateHours(item.startTime, item.endTime));
   elements.emailTableRequester.textContent = item.responsible.toUpperCase();
   elements.emailEmpty.classList.add("is-hidden");
   elements.emailContent.classList.remove("is-hidden");
 }
-
 function hideEmailPanel() {
   state.activeEmailId = null;
   elements.emailContent.classList.add("is-hidden");
@@ -1052,35 +1252,31 @@ function hideEmailPanel() {
 function buildEmailBody(item) {
   const floorNumber = item.floor.replace(/[^0-9]/g, "");
   const greeting = getEmailGreeting();
-  const lines = [
-    `${greeting}, ${item.responsible}:`,
-    "",
-    `Con mucho gusto, te confirmo la reserva del aula ${item.room}, ubicada en el piso ${floorNumber}, para el período y el horario indicados.`,
-    "",
-    `RESERVA DE AULA - ${item.floor.toUpperCase()} / ${item.room.toUpperCase()}`,
-    "DATOS | QUITO",
+  return [
+    `${greeting}, ${item.responsible}:`, "",
+    item.authorizationStatus === "Pendiente CFC"
+      ? `Con mucho gusto, registramos tu solicitud para el aula ${item.room}, ubicada en el piso ${floorNumber}. El equipo CFC revisará la disponibilidad y confirmará la autorización.`
+      : `Con mucho gusto, te confirmo la reserva del aula ${item.room}, ubicada en el piso ${floorNumber}, para el período y el horario indicados.`,
+    "", `RESERVA DE AULA - ${item.floor.toUpperCase()} / ${item.room.toUpperCase()}`, "DATOS | QUITO",
     `PERÍODO | ${formatReservationPeriod(item, formatEmailDate)}`,
     `RESPONSABLE DE LA RESERVA | ${item.responsible.toUpperCase()}`,
     `DEPARTAMENTO / MARCA | ${formatDepartment(item).toUpperCase()}`,
     `TEMA O MÓDULO | ${item.topic.toUpperCase()}`,
     `N.º DE ASISTENTES | ${item.attendees}`,
+    `ASISTENTES POR MARCA | ${formatBrandAttendees(item).toUpperCase()}`,
+    `DISTRIBUCIÓN | ${(item.layout || "Aula").toUpperCase()}`,
+    `ESTADO | ${(item.authorizationStatus || "Confirmada").toUpperCase()}`,
     `HORARIO | ${item.startTime} - ${item.endTime}`,
     `TOTAL DE HORAS | ${formatHours(calculateHours(item.startTime, item.endTime))}`,
-    `SOLICITANTE | ${item.responsible.toUpperCase()}`,
-    "",
-    "Por favor, si existiera una cancelación, deberás realizarla con al menos 24 horas de anticipación.",
-    "",
-    "Adjunto te comparto las políticas de uso de las aulas y equipos del CFC.",
-    "",
-    "Te invitamos a ayudarnos a cuidar estos espacios, que son para el uso de todos.",
-    "",
-    "Desde el Departamento de Capacitación, siempre será un gusto servirles.",
-    "",
-    "Saludos,",
-  ];
-  return lines.join("\n");
+    `SOLICITANTE | ${item.responsible.toUpperCase()}`, "",
+    "Por favor, si existiera una cancelación, deberás realizarla con al menos 24 horas de anticipación.", "",
+    "Adjunto te comparto las políticas de uso de las aulas y equipos del CFC.", "",
+    "Te invitamos a ayudarnos a cuidar estos espacios, que son para el uso de todos.", "",
+    "Desde el Departamento de Capacitación, siempre será un gusto servirles.", "",
+    "Toma tus precauciones necesarias: no disponemos de parqueaderos. Si vas en auto o moto, puedes encontrar opciones cercanas en la Zona Azul, Metro Parqueos del Estadio o Quicentro Norte.", "",
+    "Consultas: ariel.puente@kfc.com.ec | 096 811 9360", "", "Saludos,",
+  ].join("\n");
 }
-
 function buildEmailHtml(item) {
   const floorNumber = item.floor.replace(/[^0-9]/g, "");
   const hours = formatHours(calculateHours(item.startTime, item.endTime));
@@ -1093,7 +1289,9 @@ function buildEmailHtml(item) {
   return `
     <div style="color:#231f20;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;">
       <p>${escapeHtml(greeting)}, <strong>${escapeHtml(item.responsible)}</strong>:</p>
-      <p>Con mucho gusto, te confirmo la reserva del aula <strong>${escapeHtml(item.room)}</strong>, ubicada en el piso <strong>${escapeHtml(floorNumber)}</strong>, para el período y el horario indicados.</p>
+      <p>${item.authorizationStatus === "Pendiente CFC"
+        ? `Con mucho gusto, registramos tu solicitud para el aula <strong>${escapeHtml(item.room)}</strong>, ubicada en el piso <strong>${escapeHtml(floorNumber)}</strong>. El equipo CFC revisará la disponibilidad y confirmará la autorización.`
+        : `Con mucho gusto, te confirmo la reserva del aula <strong>${escapeHtml(item.room)}</strong>, ubicada en el piso <strong>${escapeHtml(floorNumber)}</strong>, para el período y el horario indicados.`}</p>
       <table cellpadding="0" cellspacing="0" style="width:100%;max-width:680px;margin:20px 0;border:3px solid #111;border-collapse:collapse;table-layout:fixed;">
         <tr><th colspan="2" style="padding:8px;color:#fff;background:#8f1537;border:2px solid #111;text-align:center;font-family:Arial,sans-serif;font-size:14px;">RESERVA DE AULA - ${escapeHtml(item.floor.toUpperCase())} / ${escapeHtml(item.room.toUpperCase())}</th></tr>
         <tr><th style="width:44%;padding:7px 8px;color:#fff;background:#8f1537;border:2px solid #111;text-align:center;font-family:Arial,sans-serif;font-size:12px;">DATOS</th><th style="padding:7px 8px;color:#fff;background:#681126;border:2px solid #111;text-align:center;font-family:Arial,sans-serif;font-size:12px;">QUITO</th></tr>
@@ -1102,6 +1300,9 @@ function buildEmailHtml(item) {
         ${row("DEPARTAMENTO / MARCA", formatDepartment(item).toUpperCase())}
         ${row("TEMA O MÓDULO", item.topic.toUpperCase())}
         ${row("N.º DE ASISTENTES", String(item.attendees))}
+        ${row("ASISTENTES POR MARCA", formatBrandAttendees(item).toUpperCase())}
+        ${row("DISTRIBUCIÓN", (item.layout || "Aula").toUpperCase())}
+        ${row("ESTADO", (item.authorizationStatus || "Confirmada").toUpperCase())}
         ${row("HORARIO", `${item.startTime} - ${item.endTime}`)}
         ${row("TOTAL DE HORAS", hours)}
         ${row("SOLICITANTE", item.responsible.toUpperCase())}
@@ -1110,6 +1311,8 @@ function buildEmailHtml(item) {
       <p><strong>Adjunto te comparto las políticas de uso de las aulas y equipos del CFC.</strong></p>
       <p>Te invitamos a ayudarnos a cuidar estos espacios, que son para el uso de todos.</p>
       <p>Desde el Departamento de Capacitación, <strong>siempre será un gusto servirles</strong>.</p>
+      <p><strong>Toma tus precauciones necesarias: no disponemos de parqueaderos.</strong> Si vas en auto o moto, puedes encontrar opciones cercanas en la Zona Azul, Metro Parqueos del Estadio o Quicentro Norte.</p>
+      <p>Consultas: <a href="mailto:ariel.puente@kfc.com.ec">ariel.puente@kfc.com.ec</a> · <a href="tel:+593968119360">096 811 9360</a></p>
       <p>Saludos,</p>
     </div>`;
 }
@@ -1152,6 +1355,45 @@ async function openFormattedEmail() {
   window.location.href = `mailto:?subject=${subject}`;
 }
 
+function exportWeeklyPdf() {
+  const weekStart = getStartOfWeek(new Date());
+  const weekEnd = addDays(weekStart, 6);
+  const startKey = formatDateKey(weekStart);
+  const endKey = formatDateKey(weekEnd);
+  const rows = state.reservations.filter((item) => item.date >= startKey && item.date <= endKey).sort(compareReservations);
+  if (!rows.length) return showToast("No hay reservas registradas para esta semana.");
+  if (!window.jspdf?.jsPDF) return showToast("No se pudo preparar el PDF. Actualiza la página e inténtalo nuevamente.");
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  doc.setFillColor(143, 21, 55);
+  doc.rect(0, 0, 297, 22, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(15);
+  doc.text("RESERVAS SEMANALES DE AULAS CFC", 10, 10);
+  doc.setFontSize(9);
+  doc.text(`${formatCompactDate(startKey)} al ${formatCompactDate(endKey)} · ${rows.length} reservas`, 10, 17);
+  const body = rows.map((item) => [
+    formatCompactDate(item.date), `${item.startTime}–${item.endTime}`, `${item.floor} / ${item.room}`,
+    item.responsible, formatDepartment(item), item.topic, String(item.attendees), item.layout || "Aula", item.authorizationStatus || "Confirmada",
+  ]);
+  doc.autoTable({
+    startY: 26,
+    head: [["Fecha", "Horario", "Aula", "Responsable", "Marca(s)", "Motivo", "Personas", "Distribución", "Estado"]],
+    body,
+    theme: "grid",
+    styles: { font: "helvetica", fontSize: Math.max(5.5, 8 - rows.length * 0.08), cellPadding: rows.length > 14 ? 1 : 1.8, overflow: "linebreak", valign: "middle" },
+    headStyles: { fillColor: [200, 16, 46], textColor: 255, fontStyle: "bold" },
+    columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 20 }, 2: { cellWidth: 33 }, 3: { cellWidth: 30 }, 4: { cellWidth: 42 }, 5: { cellWidth: 39 }, 6: { cellWidth: 16 }, 7: { cellWidth: 25 }, 8: { cellWidth: 29 } },
+    margin: { left: 8, right: 8 },
+  });
+  if (doc.getNumberOfPages() > 1) {
+    for (let page = doc.getNumberOfPages(); page > 1; page -= 1) doc.deletePage(page);
+  }
+  doc.save(`reservas-semana-${startKey}.pdf`);
+  showToast("PDF semanal descargado.");
+}
+
 async function exportExcel() {
   if (!state.reservations.length) {
     showToast("No hay reservas para descargar.");
@@ -1192,14 +1434,17 @@ async function exportExcel() {
       "Total de horas",
       "Responsable",
       "Marca(s) / departamento",
+      "Asistentes por marca",
       "Departamento CAR",
-      "Tema o módulo",
+      "Motivo / tema",
+      "Distribución del aula",
       "N.° de asistentes",
       "Facilitador",
       "Observaciones",
+      "Autorización",
       "Estado",
     ];
-    const columnWidths = [28, 13, 13, 11, 24, 24, 14, 15, 13, 15, 25, 30, 24, 30, 17, 24, 38, 14];
+    const columnWidths = [28, 13, 13, 11, 24, 24, 14, 15, 13, 15, 25, 30, 34, 24, 30, 20, 17, 24, 38, 18, 14];
 
     worksheet.mergeCells(1, 1, 1, headers.length);
     const titleCell = worksheet.getCell("A1");
@@ -1251,11 +1496,14 @@ async function exportExcel() {
         calculateHours(item.startTime, item.endTime) || 0,
         item.responsible || "",
         formatDepartment(item),
+        formatBrandAttendees(item),
         item.carDepartment || "",
         item.topic || "",
+        item.layout || "Aula",
         Number(item.attendees || 0),
         item.facilitator || "",
         item.notes || "",
+        item.authorizationStatus || "Confirmada",
         reservationEnd < now ? "Finalizada" : "Próxima",
       ]);
       row.height = 30;
@@ -1362,6 +1610,9 @@ function formatEmailDate(dateKey) {
 }
 
 function formatReservationPeriod(item, formatter) {
+  if (Array.isArray(item.seriesDates) && item.seriesDates.length > 1) {
+    return item.seriesDates.map(formatter).join(" · ");
+  }
   const startDate = item.seriesStart || item.date;
   const endDate = item.seriesEnd || item.date;
   return startDate === endDate ? formatter(startDate) : `${formatter(startDate)} AL ${formatter(endDate)}`;
