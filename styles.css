@@ -1478,3 +1478,11 @@ tbody tr:hover {
     overflow: visible;
   }
 }
+
+/* Ajustes móviles finales v3.0 */
+@media (max-width: 760px) {
+  input, select, textarea, .button { font-size: 16px !important; }
+  .reservation-form, .email-panel, .history-card { min-width: 0; }
+  .form-section { padding: 1rem; }
+  .email-actions .button, .form-actions .button, .heading-actions .button { width: 100%; }
+}
