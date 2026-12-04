@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 3.2.1 — 4 de diciembre de 2026
+
+- Se corrigió la superposición entre el nombre de las aulas y sus aforos en la guía de pisos.
+- El nombre, el aforo y el tipo de cada aula ahora se muestran en líneas separadas.
+- Las tarjetas de los pisos tienen mayor ancho y se adaptan correctamente a pantallas pequeñas.
+
 ## 3.2.0 — 4 de diciembre de 2026
 
 - Se añadió la vista “Reservas por responsable” al Dashboard.
