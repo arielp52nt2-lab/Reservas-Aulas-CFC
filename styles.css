@@ -41,6 +41,12 @@
 .room-guide strong,.room-guide span { display: block; }
 .room-guide span { margin-top: .35rem; color: #5f5b5d; font-size: .82rem; line-height: 1.45; }
 .room-guide b { display: inline-block; margin-top: .35rem; color: #9f0c2c; }
+.floor-guide-card > strong { padding-bottom: .55rem; color: #681126; font-size: 1rem; border-bottom: 2px solid #eedce2; }
+.floor-guide-card ul { display: grid; gap: .55rem; margin: .7rem 0 0; padding: 0; list-style: none; }
+.floor-guide-card li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .55rem; padding: .6rem; border: 1px solid #eee5e8; border-radius: 9px; background: #fff; }
+.floor-guide-card li span { margin: 0; color: #231f20; font-size: .88rem; font-weight: 800; }
+.floor-guide-card li b { margin: 0; color: #8f1537; font-size: .82rem; white-space: nowrap; }
+.floor-guide-card li small { grid-column: 1 / -1; color: #6d686a; font-size: .76rem; line-height: 1.35; }
 .authorization-panel { margin: .5rem 0 1.1rem; padding: .9rem 1rem; border: 1px solid #e1a800; border-left: 5px solid #e1a800; border-radius: 10px; background: #fff8d8; color: #554000; }
 .authorization-panel label { display: flex; gap: .55rem; margin-top: .55rem; align-items: flex-start; }
 .authorization-panel.has-error { box-shadow: 0 0 0 3px rgba(200,16,46,.18); }
@@ -98,6 +104,10 @@
   .reservation-email-table th,.reservation-email-table td { padding: .42rem !important; }
   .dashboard-controls { width: 100%; }
   .dashboard-period-field { flex: 1 1 160px; }
+}
+
+@media (max-width: 520px) {
+  .room-guide { grid-template-columns: 1fr; }
 }
 
 * {

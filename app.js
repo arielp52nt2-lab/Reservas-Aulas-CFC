@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "3.0.0";
+const APP_VERSION = "3.1.0";
 const STORAGE_KEY = "cfc-reservas-v1";
 const SHARED_MIGRATION_KEY = "cfc-reservas-shared-migration-v1";
 const API_ENDPOINT = "/api/reservations";
@@ -18,6 +18,7 @@ const BRAND_CATALOG = Object.freeze([
   { name: "Baskin Robbins & Cinnabon", logo: "assets/brands/baskin-robbins-cinnabon-3d.webp" },
   { name: "Tropiburger", logo: "assets/brands/tropiburger-3d.webp" },
   { name: "Il Cappo", logo: "assets/brands/il-cappo-3d.webp" },
+  { name: "El Español", logo: "assets/brands/el-espanol-3d.png" },
   { name: "RRHH", logo: "assets/brands/rrhh-3d-v2.webp" },
   { name: "CAR", logo: "assets/brands/car-3d.webp" },
 ]);

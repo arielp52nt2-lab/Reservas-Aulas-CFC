@@ -161,11 +161,23 @@
                   <small class="field-error"></small>
                 </label>
               </div>
-              <aside class="room-guide" aria-label="Guía de pisos y aulas">
-                <div><strong>Piso 1</strong><span>Atenea · Manuela Sáenz</span></div>
-                <div><strong>Piso 2</strong><span>Albert Einstein · Platón <b>Autorización CFC</b></span></div>
-                <div><strong>Piso 3</strong><span>Sócrates · Leonardo da Vinci</span></div>
-                <div><strong>Piso 4</strong><span>Aristóteles <b>Autorización CFC</b></span></div>
+              <aside class="room-guide" aria-label="Guía completa de pisos, aulas y aforos">
+                <div class="floor-guide-card">
+                  <strong>Piso 1</strong>
+                  <ul><li><span>Atenea</span><b>24 personas</b><small>Centro de cómputo</small></li><li><span>Manuela Sáenz</span><b>60 personas</b><small>Sala de capacitación</small></li></ul>
+                </div>
+                <div class="floor-guide-card">
+                  <strong>Piso 2</strong>
+                  <ul><li><span>Albert Einstein</span><b>40 personas</b><small>Sala de capacitación</small></li><li><span>Platón</span><b>25 personas</b><small>Sala de meditación · Autorización CFC</small></li></ul>
+                </div>
+                <div class="floor-guide-card">
+                  <strong>Piso 3</strong>
+                  <ul><li><span>Sócrates</span><b>12 personas</b><small>Sala de conferencias</small></li><li><span>Leonardo da Vinci</span><b>25 personas</b><small>Sala multiuso</small></li></ul>
+                </div>
+                <div class="floor-guide-card">
+                  <strong>Piso 4</strong>
+                  <ul><li><span>Aristóteles</span><b>40 a 105 personas</b><small>Auditorio · Autorización CFC</small></li></ul>
+                </div>
               </aside>
               <div id="authorization-panel" class="authorization-panel is-hidden">
                 <strong>Esta aula requiere autorización previa del equipo CFC.</strong>
@@ -216,6 +228,7 @@
                     <label><input type="checkbox" name="brands" value="Baskin Robbins &amp; Cinnabon" /> <span>Baskin Robbins &amp; Cinnabon</span></label>
                     <label><input type="checkbox" name="brands" value="Tropiburger" /> <span>Tropiburger</span></label>
                     <label><input type="checkbox" name="brands" value="Il Cappo" /> <span>Il Cappo</span></label>
+                    <label><input type="checkbox" name="brands" value="El Español" /> <span>El Español</span></label>
                     <label><input type="checkbox" name="brands" value="RRHH" /> <span>RRHH</span></label>
                     <label><input type="checkbox" name="brands" value="CAR" /> <span>CAR</span></label>
                   </div>
@@ -464,7 +477,7 @@
           <article class="dashboard-total-card dashboard-total-brands">
             <span>Marcas con actividad</span>
             <strong id="dashboard-active-brands">0</strong>
-            <small>de 13 marcas y departamentos</small>
+            <small>de 14 marcas y departamentos</small>
           </article>
         </div>
 

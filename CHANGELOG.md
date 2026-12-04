@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 3.1.0 — 4 de diciembre de 2026
+
+- La guía de espacios muestra todas las aulas agrupadas por piso, con su tipo y aforo individual.
+- Platón y Aristóteles aparecen identificadas en la guía como espacios que requieren autorización del CFC.
+- Se añadió la marca El Español a las reservas, distribución de asistentes, correos, Excel y dashboards.
+- Se incorporó el logo de El Español con fondo transparente y relieve 3D.
+
 ## 3.0.0 — 2 de diciembre de 2026
 
 - Se habilitó la selección de hasta siete fechas consecutivas o separadas.
