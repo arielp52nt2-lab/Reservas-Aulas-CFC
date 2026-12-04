@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 3.2.0 — 4 de diciembre de 2026
+
+- Se añadió la vista “Reservas por responsable” al Dashboard.
+- El porcentaje se calcula según la participación de cada responsable en el total de reservas del período seleccionado.
+- Cada responsable muestra también su cantidad de reservas, horas reservadas y asistentes acumulados.
+
 ## 3.1.0 — 4 de diciembre de 2026
 
 - La guía de espacios muestra todas las aulas agrupadas por piso, con su tipo y aforo individual.

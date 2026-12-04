@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "3.1.0";
+const APP_VERSION = "3.2.0";
 const STORAGE_KEY = "cfc-reservas-v1";
 const SHARED_MIGRATION_KEY = "cfc-reservas-shared-migration-v1";
 const API_ENDPOINT = "/api/reservations";
@@ -1183,6 +1183,24 @@ function renderDashboard() {
     renderAnalyticsGroup("Uso de aulas por horas", values, totalHours, "horas");
     return;
   }
+  if (mode === "responsibles") {
+    const responsibleMap = new Map();
+    reservations.forEach((item) => {
+      const label = String(item.responsible || "Sin responsable").trim() || "Sin responsable";
+      const key = normalizeText(label);
+      const current = responsibleMap.get(key) || { label, value: 0, hours: 0, people: 0 };
+      current.value += 1;
+      current.hours += calculateHours(item.startTime, item.endTime) || 0;
+      current.people += Number(item.attendees || 0);
+      responsibleMap.set(key, current);
+    });
+    const values = [...responsibleMap.values()].map((item) => ({
+      ...item,
+      detail: `${item.value} ${item.value === 1 ? "reserva" : "reservas"} · ${formatDashboardNumber(item.hours)} horas · ${new Intl.NumberFormat("es-EC").format(item.people)} asistentes`,
+    }));
+    renderAnalyticsGroup("Reservas por responsable", values, reservations.length, "reservas");
+    return;
+  }
   const groups = mode === "motives-brand" ? BRAND_OPTIONS : roomNames;
   groups.forEach((group) => {
     const rows = reservations.filter((item) => mode === "motives-brand" ? getReservationBrands(item).includes(group) : item.room === group);
@@ -1206,7 +1224,7 @@ function renderAnalyticsGroup(title, values, total, unit) {
   const sorted = values.filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
   card.innerHTML = `<h3>${escapeHtml(title)}</h3><div class="analytics-bars">${sorted.length ? sorted.map((item) => {
     const percentage = total ? (item.value / total) * 100 : 0;
-    return `<div class="analytics-row"><div><span>${escapeHtml(item.label)}</span><strong>${formatDashboardNumber(percentage)}%</strong></div><div class="analytics-track"><span style="width:${Math.min(percentage, 100).toFixed(2)}%"></span></div><small>${formatDashboardNumber(item.value)} ${unit}${item.count != null ? ` · ${item.count} reservas` : ""}</small></div>`;
+    return `<div class="analytics-row"><div><span>${escapeHtml(item.label)}</span><strong>${formatDashboardNumber(percentage)}%</strong></div><div class="analytics-track"><span style="width:${Math.min(percentage, 100).toFixed(2)}%"></span></div><small>${item.detail ? escapeHtml(item.detail) : `${formatDashboardNumber(item.value)} ${unit}${item.count != null ? ` · ${item.count} reservas` : ""}`}</small></div>`;
   }).join("") : '<p class="empty-state">Sin información en este período.</p>'}</div>`;
   elements.analyticsDashboard.append(card);
 }
