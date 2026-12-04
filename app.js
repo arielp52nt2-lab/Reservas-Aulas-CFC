@@ -1194,10 +1194,13 @@ function renderDashboard() {
       current.people += Number(item.attendees || 0);
       responsibleMap.set(key, current);
     });
-    const values = [...responsibleMap.values()].map((item) => ({
-      ...item,
-      detail: `${item.value} ${item.value === 1 ? "reserva" : "reservas"} · ${formatDashboardNumber(item.hours)} horas · ${new Intl.NumberFormat("es-EC").format(item.people)} asistentes`,
-    }));
+    const values = [...responsibleMap.values()].map((item) => {
+      const roundedHours = Math.round(item.hours * 10) / 10;
+      return {
+        ...item,
+        detail: `${item.value} ${item.value === 1 ? "reserva" : "reservas"} · ${formatDashboardNumber(item.hours)} ${roundedHours === 1 ? "hora" : "horas"} · ${new Intl.NumberFormat("es-EC").format(item.people)} asistentes`,
+      };
+    });
     renderAnalyticsGroup("Reservas por responsable", values, reservations.length, "reservas");
     return;
   }
