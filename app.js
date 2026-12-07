@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "3.2.1";
+const APP_VERSION = "3.3.0";
 const STORAGE_KEY = "cfc-reservas-v1";
 const SHARED_MIGRATION_KEY = "cfc-reservas-shared-migration-v1";
 const API_ENDPOINT = "/api/reservations";
@@ -19,21 +19,20 @@ const BRAND_CATALOG = Object.freeze([
   { name: "Tropiburger", logo: "assets/brands/tropiburger-3d.webp" },
   { name: "Il Cappo", logo: "assets/brands/il-cappo-3d.webp" },
   { name: "El Español", logo: "assets/brands/el-espanol-3d.png" },
-  { name: "RRHH", logo: "assets/brands/rrhh-3d-v2.webp" },
   { name: "CAR", logo: "assets/brands/car-3d.webp" },
 ]);
 const BRAND_OPTIONS = Object.freeze(BRAND_CATALOG.map((brand) => brand.name));
 const ROOM_CATALOG = Object.freeze({
   "Piso 1": [
-    { name: "Atenea", type: "Centro de cómputo", capacity: 24 },
+    { name: "Atenea", type: "Centro de cómputo", capacity: 24, fixedLayout: "Aula" },
     { name: "Manuela Sáenz", type: "Sala de capacitación", capacity: 60 },
   ],
   "Piso 2": [
     { name: "Albert Einstein", type: "Sala de capacitación", capacity: 40 },
-    { name: "Platón", type: "Sala de meditación", capacity: 25, requiresAuthorization: true },
+    { name: "Platón", type: "Sala de meditación", capacity: 25, requiresAuthorization: true, fixedLayout: "" },
   ],
   "Piso 3": [
-    { name: "Sócrates", type: "Sala de conferencias", capacity: 12 },
+    { name: "Sócrates", type: "Sala de conferencias", capacity: 12, fixedLayout: "Sala de reuniones" },
     { name: "Leonardo da Vinci", type: "Sala multiuso", capacity: 25 },
   ],
   "Piso 4": [{ name: "Aristóteles", type: "Auditorio", capacity: 105, minAttendees: 40, requiresAuthorization: true }],
@@ -53,6 +52,7 @@ const state = {
   activeEmailId: null,
   syncInProgress: false,
   selectedDates: [],
+  dateCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12),
 };
 
 const elements = {
@@ -64,10 +64,17 @@ const elements = {
   date: document.querySelector("#date"),
   endDate: document.querySelector("#end-date"),
   addDate: document.querySelector("#add-date"),
+  multiDateToggle: document.querySelector("#multi-date-toggle"),
+  multiDateCalendar: document.querySelector("#multi-date-calendar"),
+  multiDatePrevious: document.querySelector("#multi-date-previous"),
+  multiDateNext: document.querySelector("#multi-date-next"),
+  multiDateMonth: document.querySelector("#multi-date-month"),
+  multiDateDays: document.querySelector("#multi-date-days"),
   selectedDates: document.querySelector("#selected-dates"),
   floor: document.querySelector("#floor"),
   room: document.querySelector("#room"),
   roomDetails: document.querySelector("#room-details"),
+  roomCards: [...document.querySelectorAll(".room-select-card")],
   startTime: document.querySelector("#start-time"),
   endTime: document.querySelector("#end-time"),
   totalHours: document.querySelector("#total-hours"),
@@ -134,6 +141,7 @@ const elements = {
   openEmail: document.querySelector("#open-email"),
   dashboardPeriod: document.querySelector("#dashboard-period"),
   dashboardMode: document.querySelector("#dashboard-mode"),
+  dashboardMetric: document.querySelector("#dashboard-metric"),
   analyticsDashboard: document.querySelector("#analytics-dashboard"),
   dashboardTotalHours: document.querySelector("#dashboard-total-hours"),
   dashboardTotalPeople: document.querySelector("#dashboard-total-people"),
@@ -191,6 +199,11 @@ function bindEvents() {
   });
   elements.date.addEventListener("change", handleDateSelection);
   elements.addDate.addEventListener("click", addSelectedDate);
+  elements.multiDateToggle.addEventListener("click", toggleMultiDateCalendar);
+  elements.multiDatePrevious.addEventListener("click", () => changeDateCalendarMonth(-1));
+  elements.multiDateNext.addEventListener("click", () => changeDateCalendarMonth(1));
+  elements.multiDateDays.addEventListener("click", handleMultiDateClick);
+  elements.roomCards.forEach((button) => button.addEventListener("click", () => selectRoomCard(button)));
   elements.selectedDates.addEventListener("click", (event) => {
     const button = event.target.closest("[data-remove-date]");
     if (!button || elements.id.value) return;
@@ -219,6 +232,7 @@ function bindEvents() {
   elements.historyPeriod.addEventListener("change", renderHistory);
   elements.dashboardPeriod.addEventListener("change", renderDashboard);
   elements.dashboardMode.addEventListener("change", renderDashboard);
+  elements.dashboardMetric.addEventListener("change", renderDashboard);
   document.querySelector("#export-excel").addEventListener("click", exportExcel);
   document.querySelector("#export-week-pdf").addEventListener("click", exportWeeklyPdf);
   document.querySelector("#copy-email").addEventListener("click", copyEmailMessage);
@@ -246,17 +260,21 @@ function migrateStoredReservation(item) {
   if (!item || typeof item !== "object") return item;
   const room = LEGACY_ROOM_NAMES[item.room] || item.room;
   const brands = getReservationBrands(item);
-  const brandAttendees = item.brandAttendees && typeof item.brandAttendees === "object"
-    ? item.brandAttendees
-    : distributeLegacyAttendees(brands, Number(item.attendees || 0));
+  const brandAttendees = normalizeBrandAttendees(item, brands);
   const roomDetails = getRoomDetails(item.floor, room);
+  const meeting = normalizeMeeting(item.meetingType || item.topic, item.topicDetail || item.topic);
+  const hadRrhh = (Array.isArray(item.brands) ? item.brands : [item.department]).some((value) => normalizeText(value).includes("rrhh"));
   return {
     ...item,
     room,
     brands,
+    department: brands.join(", "),
     brandAttendees,
-    meetingType: item.meetingType || item.topic || "Otro",
-    layout: item.layout || "Aula",
+    carDepartment: item.carDepartment || (hadRrhh ? "Recursos Humanos" : ""),
+    meetingType: meeting.meetingType,
+    topic: meeting.topic,
+    topicDetail: meeting.topicDetail,
+    layout: roomDetails && Object.prototype.hasOwnProperty.call(roomDetails, "fixedLayout") ? roomDetails.fixedLayout : (item.layout || "Aula"),
     authorizationStatus: item.authorizationStatus || (roomDetails?.requiresAuthorization ? "Pendiente CFC" : "Confirmada"),
     appVersion: APP_VERSION,
   };
@@ -381,7 +399,9 @@ function setDefaultFormValues() {
   elements.date.value = "";
   elements.endDate.value = "";
   state.selectedDates = [];
+  state.dateCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
   syncSelectedDates();
+  renderMultiDateCalendar();
   elements.startTime.value = "08:00";
   elements.endTime.value = "09:00";
   updateTimeSummary();
@@ -402,6 +422,10 @@ function resetForm() {
   elements.attendees.removeAttribute("min");
   elements.authorizationPanel.classList.add("is-hidden");
   elements.authorizationConfirm.checked = false;
+  elements.multiDateCalendar.classList.add("is-hidden");
+  elements.multiDateToggle.setAttribute("aria-expanded", "false");
+  elements.roomCards.forEach((button) => button.classList.remove("is-selected"));
+  elements.roomLayout.disabled = false;
   updateDepartmentField();
   updateTopicField();
   clearFieldErrors();
@@ -463,8 +487,50 @@ function getSelectedBrands() {
 function canonicalizeBrand(value) {
   const cleanValue = String(value || "").trim();
   if (!cleanValue) return "";
+  if (["rrhh", "recursos humanos"].includes(normalizeText(cleanValue))) return "CAR";
   if (normalizeText(cleanValue) === "baskin robbins") return "Baskin Robbins & Cinnabon";
   return BRAND_OPTIONS.find((brand) => normalizeText(brand) === normalizeText(cleanValue)) || cleanValue;
+}
+
+function normalizeBrandAttendees(item, brands = getReservationBrands(item)) {
+  if (!item.brandAttendees || typeof item.brandAttendees !== "object") {
+    return distributeLegacyAttendees(brands, Number(item.attendees || 0));
+  }
+  const normalized = {};
+  Object.entries(item.brandAttendees).forEach(([brand, value]) => {
+    const canonical = canonicalizeBrand(brand);
+    if (!canonical) return;
+    normalized[canonical] = (normalized[canonical] || 0) + Number(value || 0);
+  });
+  return Object.fromEntries(brands.map((brand) => [brand, Number(normalized[brand] || 0)]));
+}
+
+function normalizeMeeting(value, detail = "") {
+  const original = String(value || "").trim();
+  const originalDetail = String(detail || "").trim();
+  const normalized = normalizeText(original);
+  if (normalized.includes("induccion")) {
+    return { meetingType: "Inducción corporativa", topic: "Inducción corporativa", topicDetail: "" };
+  }
+  if (normalized.startsWith("reunion")) {
+    const reunionDetail = original.replace(/^reuni[oó]n\s*:?\s*/i, "").trim();
+    const detail = reunionDetail ? `Reunión: ${reunionDetail}` : "Reunión";
+    return { meetingType: "Otro", topic: `Otro: ${detail}`, topicDetail: detail };
+  }
+  const catalog = ["Assessment", "Defensa PyG", "Capacitación", "Precomité", "Evaluaciones", "Entrevistas", "GBR", "Taller", "Otro"];
+  const aliases = { "defensa pyg": "Defensa PyG", "pre comite": "Precomité", "pre-comite": "Precomité", "precomite": "Precomité" };
+  const canonical = aliases[normalized] || catalog.find((item) => normalizeText(item) === normalized);
+  if (canonical === "Taller") {
+    const workshop = originalDetail.replace(/^taller\s*:\s*/i, "").trim();
+    return { meetingType: "Taller", topic: workshop ? `Taller: ${workshop}` : "Taller", topicDetail: workshop };
+  }
+  if (canonical === "Otro") {
+    const other = originalDetail.replace(/^otro\s*:\s*/i, "").trim();
+    return { meetingType: "Otro", topic: other ? `Otro: ${other}` : "Otro", topicDetail: other };
+  }
+  if (canonical) return { meetingType: canonical, topic: canonical, topicDetail: "" };
+  const fallback = originalDetail || original || "Sin clasificar";
+  return { meetingType: "Otro", topic: `Otro: ${fallback}`, topicDetail: fallback };
 }
 
 function getReservationBrands(item) {
@@ -489,6 +555,10 @@ function formatDepartment(item) {
   return getReservationBrands(item)
     .map((brand) => (brand === "CAR" && carDepartment ? `CAR — ${carDepartment}` : brand))
     .join(" · ");
+}
+
+function formatLayout(item) {
+  return item.room === "Platón" ? "No aplica" : (item.layout || "Aula");
 }
 
 function formatBrandAttendees(item) {
@@ -520,11 +590,69 @@ function addSelectedDate() {
   syncSelectedDates();
 }
 
+function toggleMultiDateCalendar() {
+  const willOpen = elements.multiDateCalendar.classList.contains("is-hidden");
+  elements.multiDateCalendar.classList.toggle("is-hidden", !willOpen);
+  elements.multiDateToggle.setAttribute("aria-expanded", String(willOpen));
+  if (willOpen) renderMultiDateCalendar();
+}
+
+function changeDateCalendarMonth(offset) {
+  state.dateCalendarMonth = new Date(
+    state.dateCalendarMonth.getFullYear(),
+    state.dateCalendarMonth.getMonth() + offset,
+    1,
+    12,
+  );
+  renderMultiDateCalendar();
+}
+
+function handleMultiDateClick(event) {
+  const button = event.target.closest("[data-calendar-date]");
+  if (!button || button.disabled || elements.id.value) return;
+  const date = button.dataset.calendarDate;
+  if (state.selectedDates.includes(date)) {
+    state.selectedDates = state.selectedDates.filter((selected) => selected !== date);
+  } else {
+    if (state.selectedDates.length >= MAX_RESERVATION_DAYS) return showToast("Puedes seleccionar un máximo de 7 fechas.");
+    state.selectedDates = [...state.selectedDates, date].sort();
+  }
+  syncSelectedDates();
+}
+
+function renderMultiDateCalendar() {
+  const year = state.dateCalendarMonth.getFullYear();
+  const month = state.dateCalendarMonth.getMonth();
+  const first = new Date(year, month, 1, 12);
+  const days = new Date(year, month + 1, 0, 12).getDate();
+  const leading = (first.getDay() + 6) % 7;
+  const today = formatDateKey(new Date());
+  elements.multiDateMonth.textContent = new Intl.DateTimeFormat("es-EC", { month: "long", year: "numeric" }).format(first);
+  const cells = Array.from({ length: leading }, () => '<span class="multi-date-spacer"></span>');
+  for (let day = 1; day <= days; day += 1) {
+    const date = formatDateKey(new Date(year, month, day, 12));
+    const closed = getClosedDateReason(date);
+    const selected = state.selectedDates.includes(date);
+    const disabled = Boolean(closed || date < today);
+    cells.push(`<button type="button" data-calendar-date="${date}" class="${selected ? "is-selected" : ""}" ${disabled ? "disabled" : ""} title="${escapeHtml(closed || formatLongDate(date))}" aria-pressed="${selected}">${day}</button>`);
+  }
+  elements.multiDateDays.innerHTML = cells.join("");
+}
+
 function syncSelectedDates() {
   elements.endDate.value = state.selectedDates.at(-1) || "";
   elements.selectedDates.innerHTML = state.selectedDates.length
     ? state.selectedDates.map((date) => `<span class="date-chip">${escapeHtml(formatCompactDate(date))}<button type="button" data-remove-date="${date}" aria-label="Quitar ${escapeHtml(formatCompactDate(date))}">×</button></span>`).join("")
     : '<span class="selected-dates-empty">Aún no has añadido fechas.</span>';
+  updateAvailability();
+  renderMultiDateCalendar();
+}
+
+function selectRoomCard(button) {
+  elements.floor.value = button.dataset.floor;
+  populateRoomSelect(elements.room, elements.floor.value, true);
+  elements.room.value = button.dataset.room;
+  updateRoomDetails();
   updateAvailability();
 }
 
@@ -609,12 +737,19 @@ function getRoomDetails(floor, roomName) {
 
 function updateRoomDetails() {
   const room = getRoomDetails(elements.floor.value, elements.room.value);
+  elements.roomCards.forEach((button) => button.classList.toggle(
+    "is-selected",
+    button.dataset.floor === elements.floor.value && button.dataset.room === elements.room.value,
+  ));
   if (!room) {
     elements.roomDetails.textContent = "";
     elements.capacityHelp.textContent = "Selecciona un aula para consultar su aforo.";
     elements.attendees.removeAttribute("max");
     elements.attendees.removeAttribute("min");
     elements.authorizationPanel.classList.add("is-hidden");
+    elements.roomLayout.disabled = false;
+    const placeholder = elements.roomLayout.querySelector('option[value=""]');
+    if (placeholder) placeholder.textContent = "Selecciona una distribución";
     return;
   }
   const authorization = room.requiresAuthorization ? " Requiere autorización previa del equipo CFC." : "";
@@ -625,6 +760,16 @@ function updateRoomDetails() {
   elements.attendees.min = String(room.minAttendees || 1);
   elements.authorizationPanel.classList.toggle("is-hidden", !room.requiresAuthorization);
   if (!room.requiresAuthorization) elements.authorizationConfirm.checked = false;
+  applyRoomLayoutRule(room);
+}
+
+function applyRoomLayoutRule(room) {
+  const hasFixedLayout = Object.prototype.hasOwnProperty.call(room, "fixedLayout");
+  const placeholder = elements.roomLayout.querySelector('option[value=""]');
+  if (placeholder) placeholder.textContent = room.fixedLayout === "" ? "No aplica para Platón" : "Selecciona una distribución";
+  elements.roomLayout.disabled = hasFixedLayout;
+  if (!hasFixedLayout) return;
+  elements.roomLayout.value = room.fixedLayout;
 }
 
 function updateTimeSummary() {
@@ -759,7 +904,8 @@ async function handleSubmit(event) {
 function collectFormData() {
   const brands = getSelectedBrands();
   const selectedRoom = getRoomDetails(elements.floor.value, elements.room.value);
-  const meetingType = elements.meetingType.value;
+  const meeting = normalizeMeeting(elements.meetingType.value, elements.topic.value.trim());
+  const meetingType = meeting.meetingType;
   const topicDetail = elements.topic.value.trim();
   return {
     id: elements.id.value,
@@ -774,8 +920,8 @@ function collectFormData() {
     brands,
     carDepartment: brands.includes("CAR") ? elements.carDepartment.value.trim() : "",
     meetingType,
-    topic: ["Taller", "Otro"].includes(meetingType) ? `${meetingType}: ${topicDetail}` : meetingType,
-    topicDetail,
+    topic: meeting.topic,
+    topicDetail: meeting.topicDetail,
     layout: elements.roomLayout.value,
     brandAttendees: getBrandAttendeesFromForm(),
     attendees: Number(elements.attendees.value),
@@ -788,6 +934,10 @@ function collectFormData() {
 
 function validateReservation(data) {
   let valid = true;
+  const selectedRoomForLayout = getRoomDetails(data.floor, data.room);
+  const layoutIsValid = selectedRoomForLayout && Object.prototype.hasOwnProperty.call(selectedRoomForLayout, "fixedLayout")
+    ? true
+    : data.layout;
   const required = [
     [elements.date, data.dates.length, "Añade al menos una fecha."],
     [elements.floor, data.floor, "Selecciona el piso."],
@@ -797,7 +947,7 @@ function validateReservation(data) {
     [elements.responsible, data.responsible, "Indica el responsable."],
     [elements.brandField, data.brands.length, "Selecciona al menos una marca o departamento."],
     [elements.meetingType, data.meetingType, "Selecciona el motivo de la reunión."],
-    [elements.roomLayout, data.layout, "Selecciona la distribución del aula."],
+    [elements.roomLayout, layoutIsValid, "Selecciona la distribución del aula."],
     [elements.attendees, data.attendees > 0, "Ingresa al menos un asistente."],
   ];
 
@@ -903,7 +1053,7 @@ function editReservation(id) {
   elements.meetingType.value = item.meetingType || "Otro";
   updateTopicField();
   elements.topic.value = item.topicDetail || (item.meetingType === "Otro" ? item.topic : "");
-  elements.roomLayout.value = item.layout || "Aula";
+  elements.roomLayout.value = item.layout || "";
   const allocation = item.brandAttendees || distributeLegacyAttendees(getReservationBrands(item), Number(item.attendees || 0));
   elements.brandAttendeesGrid.querySelectorAll("[data-brand-attendees]").forEach((input) => {
     input.value = allocation[input.dataset.brandAttendees] || "";
@@ -1103,7 +1253,7 @@ function renderHistory() {
       <td>${escapeHtml(item.startTime)} – ${escapeHtml(item.endTime)}<small>${escapeHtml(formatHours(calculateHours(item.startTime, item.endTime)))}</small></td>
       <td><strong>${escapeHtml(item.room)}</strong><small>${escapeHtml(item.floor)}${roomDetails ? ` · ${escapeHtml(roomDetails.type)}` : ""}</small></td>
       <td>${escapeHtml(item.responsible)}<small>${escapeHtml(formatDepartment(item))}</small></td>
-      <td>${escapeHtml(item.topic)}<small>${escapeHtml(item.layout || "Aula")} · ${escapeHtml(item.authorizationStatus || "Confirmada")}</small>${item.facilitator ? `<small>Facilitador: ${escapeHtml(item.facilitator)}</small>` : ""}</td>
+      <td>${escapeHtml(item.topic)}<small>${escapeHtml(formatLayout(item))} · ${escapeHtml(item.authorizationStatus || "Confirmada")}</small>${item.facilitator ? `<small>Facilitador: ${escapeHtml(item.facilitator)}</small>` : ""}</td>
       <td>${Number(item.attendees)}</td>
       <td>
         <div class="row-actions">
@@ -1140,6 +1290,7 @@ function renderDashboard() {
   const currentYear = String(now.getFullYear());
   const period = elements.dashboardPeriod.value;
   const mode = elements.dashboardMode.value;
+  const metric = elements.dashboardMetric.value;
   const reservations = state.reservations.filter((item) => {
     if (period === "month") return item.date.startsWith(currentMonth);
     if (period === "year") return item.date.startsWith(currentYear);
@@ -1158,11 +1309,17 @@ function renderDashboard() {
   elements.analyticsDashboard.classList.toggle("is-hidden", mode === "brands");
 
   if (mode === "brands") {
-    BRAND_CATALOG.forEach((brand) => {
-      const brandReservations = reservations.filter((item) => getReservationBrands(item).includes(brand.name));
-      const hours = brandReservations.reduce((sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0), 0);
-      const people = brandReservations.reduce((sum, item) => sum + Number(item.brandAttendees?.[brand.name] ?? item.attendees ?? 0), 0);
-      const percentage = totalHours ? (hours / totalHours) * 100 : 0;
+    const brandValues = BRAND_CATALOG.map((brand) => {
+      const rows = reservations.filter((item) => getReservationBrands(item).includes(brand.name));
+      return {
+        brand,
+        rows,
+        hours: rows.reduce((sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0), 0),
+        people: rows.reduce((sum, item) => sum + Number(item.brandAttendees?.[brand.name] ?? item.attendees ?? 0), 0),
+      };
+    });
+    const measured = applyDashboardMetric(brandValues, metric);
+    measured.forEach(({ brand, rows: brandReservations, hours, people, percentage }) => {
       const card = document.createElement("article");
       card.className = `brand-dashboard-card${brandReservations.length ? " has-activity" : ""}`;
       card.innerHTML = `<div class="brand-logo-stage"><img src="${escapeHtml(brand.logo)}" alt="Logo de ${escapeHtml(brand.name)}" loading="lazy" /></div>
@@ -1178,9 +1335,9 @@ function renderDashboard() {
   if (mode === "rooms") {
     const values = roomNames.map((room) => {
       const rows = reservations.filter((item) => item.room === room);
-      return { label: room, value: rows.reduce((sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0), 0), count: rows.length };
+      return summarizeDashboardRows(room, rows);
     });
-    renderAnalyticsGroup("Uso de aulas por horas", values, totalHours, "horas");
+    renderMetricAnalyticsGroup(`Uso de aulas · ${dashboardMetricLabel(metric)}`, values, metric);
     return;
   }
   if (mode === "responsibles") {
@@ -1188,20 +1345,13 @@ function renderDashboard() {
     reservations.forEach((item) => {
       const label = String(item.responsible || "Sin responsable").trim() || "Sin responsable";
       const key = normalizeText(label);
-      const current = responsibleMap.get(key) || { label, value: 0, hours: 0, people: 0 };
-      current.value += 1;
+      const current = responsibleMap.get(key) || { label, count: 0, hours: 0, people: 0 };
+      current.count += 1;
       current.hours += calculateHours(item.startTime, item.endTime) || 0;
       current.people += Number(item.attendees || 0);
       responsibleMap.set(key, current);
     });
-    const values = [...responsibleMap.values()].map((item) => {
-      const roundedHours = Math.round(item.hours * 10) / 10;
-      return {
-        ...item,
-        detail: `${item.value} ${item.value === 1 ? "reserva" : "reservas"} · ${formatDashboardNumber(item.hours)} ${roundedHours === 1 ? "hora" : "horas"} · ${new Intl.NumberFormat("es-EC").format(item.people)} asistentes`,
-      };
-    });
-    renderAnalyticsGroup("Reservas por responsable", values, reservations.length, "reservas");
+    renderMetricAnalyticsGroup(`Reservas por responsable · ${dashboardMetricLabel(metric)}`, [...responsibleMap.values()], metric);
     return;
   }
   const groups = mode === "motives-brand" ? BRAND_OPTIONS : roomNames;
@@ -1211,11 +1361,50 @@ function renderDashboard() {
     const bucket = new Map();
     rows.forEach((item) => {
       const key = mode === "brands-room" ? getReservationBrands(item) : [item.meetingType || item.topic || "Sin clasificar"];
-      key.forEach((label) => bucket.set(label, (bucket.get(label) || 0) + (calculateHours(item.startTime, item.endTime) || 0)));
+      key.forEach((label) => {
+        const current = bucket.get(label) || { label, hours: 0, people: 0, count: 0 };
+        current.hours += calculateHours(item.startTime, item.endTime) || 0;
+        current.people += mode === "brands-room" || mode === "motives-brand"
+          ? Number(item.brandAttendees?.[mode === "motives-brand" ? group : label] ?? item.attendees ?? 0)
+          : Number(item.attendees || 0);
+        current.count += 1;
+        bucket.set(label, current);
+      });
     });
-    const subtotal = [...bucket.values()].reduce((sum, value) => sum + value, 0);
-    renderAnalyticsGroup(group, [...bucket].map(([label, value]) => ({ label, value })), subtotal, "horas");
+    renderMetricAnalyticsGroup(`${group} · ${dashboardMetricLabel(metric)}`, [...bucket.values()], metric);
   });
+}
+
+function summarizeDashboardRows(label, rows) {
+  return {
+    label,
+    count: rows.length,
+    hours: rows.reduce((sum, item) => sum + (calculateHours(item.startTime, item.endTime) || 0), 0),
+    people: rows.reduce((sum, item) => sum + Number(item.attendees || 0), 0),
+  };
+}
+
+function applyDashboardMetric(values, metric) {
+  const totalHours = values.reduce((sum, item) => sum + Number(item.hours || 0), 0);
+  const totalPeople = values.reduce((sum, item) => sum + Number(item.people || 0), 0);
+  return values.map((item) => {
+    const hoursShare = totalHours ? Number(item.hours || 0) / totalHours : 0;
+    const peopleShare = totalPeople ? Number(item.people || 0) / totalPeople : 0;
+    const percentage = (metric === "hours" ? hoursShare : metric === "people" ? peopleShare : (hoursShare + peopleShare) / 2) * 100;
+    return { ...item, percentage, value: percentage };
+  });
+}
+
+function dashboardMetricLabel(metric) {
+  return metric === "hours" ? "por horas" : metric === "people" ? "por personas" : "balance general";
+}
+
+function renderMetricAnalyticsGroup(title, values, metric) {
+  const measured = applyDashboardMetric(values, metric).map((item) => ({
+    ...item,
+    detail: `${formatDashboardNumber(item.hours || 0)} horas · ${new Intl.NumberFormat("es-EC").format(item.people || 0)} personas${item.count != null ? ` · ${item.count} reservas` : ""}`,
+  }));
+  renderAnalyticsGroup(title, measured, 100, "");
 }
 function formatDashboardNumber(value) {
   return new Intl.NumberFormat("es-EC", { maximumFractionDigits: 1 }).format(Math.round(value * 10) / 10);
@@ -1257,7 +1446,7 @@ function showEmailPanel(id) {
   elements.emailTableTopic.textContent = item.topic.toUpperCase();
   elements.emailTableAttendees.textContent = String(item.attendees);
   elements.emailTableBrandAttendees.textContent = formatBrandAttendees(item).toUpperCase();
-  elements.emailTableLayout.textContent = (item.layout || "Aula").toUpperCase();
+  elements.emailTableLayout.textContent = formatLayout(item).toUpperCase();
   elements.emailTableStatus.textContent = (item.authorizationStatus || "Confirmada").toUpperCase();
   elements.emailTableSchedule.textContent = `${item.startTime} - ${item.endTime}`;
   elements.emailTableHours.textContent = formatHours(calculateHours(item.startTime, item.endTime));
@@ -1286,7 +1475,7 @@ function buildEmailBody(item) {
     `TEMA O MÓDULO | ${item.topic.toUpperCase()}`,
     `N.º DE ASISTENTES | ${item.attendees}`,
     `ASISTENTES POR MARCA | ${formatBrandAttendees(item).toUpperCase()}`,
-    `DISTRIBUCIÓN | ${(item.layout || "Aula").toUpperCase()}`,
+    `DISTRIBUCIÓN | ${formatLayout(item).toUpperCase()}`,
     `ESTADO | ${(item.authorizationStatus || "Confirmada").toUpperCase()}`,
     `HORARIO | ${item.startTime} - ${item.endTime}`,
     `TOTAL DE HORAS | ${formatHours(calculateHours(item.startTime, item.endTime))}`,
@@ -1323,7 +1512,7 @@ function buildEmailHtml(item) {
         ${row("TEMA O MÓDULO", item.topic.toUpperCase())}
         ${row("N.º DE ASISTENTES", String(item.attendees))}
         ${row("ASISTENTES POR MARCA", formatBrandAttendees(item).toUpperCase())}
-        ${row("DISTRIBUCIÓN", (item.layout || "Aula").toUpperCase())}
+        ${row("DISTRIBUCIÓN", formatLayout(item).toUpperCase())}
         ${row("ESTADO", (item.authorizationStatus || "Confirmada").toUpperCase())}
         ${row("HORARIO", `${item.startTime} - ${item.endTime}`)}
         ${row("TOTAL DE HORAS", hours)}
@@ -1397,7 +1586,7 @@ function exportWeeklyPdf() {
   doc.text(`${formatCompactDate(startKey)} al ${formatCompactDate(endKey)} · ${rows.length} reservas`, 10, 17);
   const body = rows.map((item) => [
     formatCompactDate(item.date), `${item.startTime}–${item.endTime}`, `${item.floor} / ${item.room}`,
-    item.responsible, formatDepartment(item), item.topic, String(item.attendees), item.layout || "Aula", item.authorizationStatus || "Confirmada",
+    item.responsible, formatDepartment(item), item.topic, String(item.attendees), formatLayout(item), item.authorizationStatus || "Confirmada",
   ]);
   doc.autoTable({
     startY: 26,
@@ -1521,7 +1710,7 @@ async function exportExcel() {
         formatBrandAttendees(item),
         item.carDepartment || "",
         item.topic || "",
-        item.layout || "Aula",
+        formatLayout(item),
         Number(item.attendees || 0),
         item.facilitator || "",
         item.notes || "",

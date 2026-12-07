@@ -1,5 +1,17 @@
 # Historial de versiones
 
+## 3.3.0 — 7 de diciembre de 2026
+
+- Se eliminaron las referencias explicativas a “Multimarca” del Dashboard.
+- Se incorporó un selector de balance general, solo horas o solo personas; el balance general pondera horas y personas en partes iguales.
+- Se normalizaron los motivos históricos para evitar duplicados por mayúsculas, tildes o variantes de escritura.
+- Todas las variantes de inducción se unifican como “Inducción corporativa” y las reuniones se clasifican como “Otro”.
+- Se eliminó “Reunión” de la lista de motivos; ahora debe detallarse mediante la opción “Otro”.
+- Las aulas se seleccionan directamente desde las tarjetas visuales por piso y las que requieren autorización tienen una advertencia destacada.
+- Atenea asigna automáticamente la distribución “Aula”, Platón queda sin distribución y Sócrates usa “Sala de reuniones”.
+- Se añadió un calendario visual para seleccionar hasta siete fechas en una sola vista.
+- RRHH se eliminó como marca independiente y sus registros se migran automáticamente a CAR — Recursos Humanos.
+
 ## 3.2.1 — 4 de diciembre de 2026
 
 - Se corrigió la superposición entre el nombre de las aulas y sus aforos en la guía de pisos.

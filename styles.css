@@ -36,6 +36,18 @@
 .selected-dates-empty { color: var(--muted, #6d686a); font-size: .88rem; }
 .date-chip { display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .65rem; border-radius: 999px; background: #f8e8ed; color: #681126; font-weight: 800; }
 .date-chip button { border: 0; background: #8f1537; color: #fff; border-radius: 50%; width: 1.35rem; height: 1.35rem; cursor: pointer; line-height: 1; }
+.multi-date-calendar { margin-top: .75rem; padding: .9rem; border: 1px solid #dfd3d7; border-radius: 14px; background: #fff; box-shadow: 0 14px 34px rgba(35,31,32,.08); }
+.multi-date-calendar-toolbar { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: .5rem; margin-bottom: .7rem; text-align: center; }
+.multi-date-calendar-toolbar strong { text-transform: capitalize; }
+.multi-date-calendar-toolbar button { min-height: 38px; border: 1px solid #dccdd2; border-radius: 9px; background: #fff; color: #681126; font-size: 1.35rem; cursor: pointer; }
+.multi-date-weekdays,.multi-date-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .3rem; }
+.multi-date-weekdays span { padding: .25rem 0; color: #6d686a; font-size: .75rem; font-weight: 800; text-align: center; }
+.multi-date-days button,.multi-date-spacer { min-height: 38px; border: 1px solid transparent; border-radius: 9px; background: #f8f5f6; color: #231f20; font-weight: 750; }
+.multi-date-days button { cursor: pointer; }
+.multi-date-days button:hover:not(:disabled) { border-color: #8f1537; }
+.multi-date-days button.is-selected { background: #8f1537; color: #fff; box-shadow: 0 5px 12px rgba(143,21,55,.24); }
+.multi-date-days button:disabled { color: #aaa2a5; background: #eee9eb; cursor: not-allowed; text-decoration: line-through; }
+.multi-date-calendar > small { display: block; margin-top: .65rem; color: #6d686a; }
 .room-guide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: .9rem 0 1.1rem; }
 .room-guide > div { padding: .8rem; border: 1px solid #e1d7da; border-radius: 12px; background: #fbf8f9; }
 .room-guide strong,.room-guide span { display: block; }
@@ -43,10 +55,20 @@
 .room-guide b { display: inline-block; margin-top: .35rem; color: #9f0c2c; }
 .floor-guide-card > strong { padding-bottom: .55rem; color: #681126; font-size: 1rem; border-bottom: 2px solid #eedce2; }
 .floor-guide-card ul { display: grid; gap: .55rem; margin: .7rem 0 0; padding: 0; list-style: none; }
-.floor-guide-card li { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; padding: .7rem; border: 1px solid #eee5e8; border-radius: 9px; background: #fff; }
+.floor-guide-card li { display: block; padding: 0; border: 1px solid #eee5e8; border-radius: 9px; background: #fff; overflow: hidden; }
 .floor-guide-card li span { margin: 0; color: #231f20; font-size: .92rem; font-weight: 800; overflow-wrap: anywhere; }
 .floor-guide-card li b { display: block; margin: 0; color: #8f1537; font-size: .9rem; line-height: 1.35; white-space: normal; }
 .floor-guide-card li small { color: #6d686a; font-size: .82rem; line-height: 1.4; }
+.room-guide-instruction { margin: .9rem 0 0; color: #5f5b5d; font-weight: 700; }
+.room-select-card { width: 100%; min-height: 100%; display: grid; grid-template-columns: minmax(0,1fr); gap: .25rem; padding: .75rem; border: 0; background: #fff; text-align: left; cursor: pointer; transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease; }
+.room-select-card:hover { background: #fff7f9; }
+.room-select-card.is-selected { background: #f8e6ec; box-shadow: inset 0 0 0 3px #8f1537; }
+.room-select-card.is-selected::after { content: "Aula seleccionada"; width: fit-content; margin-top: .25rem; padding: .18rem .45rem; border-radius: 999px; background: #8f1537; color: #fff; font-size: .72rem; font-weight: 850; }
+.floor-guide-card li.requires-authorization { border: 2px solid #d59b00; background: #fff8d8; }
+.requires-authorization .room-select-card { background: #fff8d8; }
+.requires-authorization .room-select-card:hover { background: #fff1b4; }
+.room-select-card em { display: block; width: fit-content; margin-top: .3rem; padding: .25rem .5rem; border-radius: 999px; background: #6a4800; color: #fff; font-size: .72rem; font-style: normal; font-weight: 900; letter-spacing: .02em; text-transform: uppercase; }
+.room-selection-summary { margin: -.35rem 0 1rem; padding: .7rem .85rem; border-left: 4px solid #8f1537; background: #faf1f4; color: #3b3436; }
 .authorization-panel { margin: .5rem 0 1.1rem; padding: .9rem 1rem; border: 1px solid #e1a800; border-left: 5px solid #e1a800; border-radius: 10px; background: #fff8d8; color: #554000; }
 .authorization-panel label { display: flex; gap: .55rem; margin-top: .55rem; align-items: flex-start; }
 .authorization-panel.has-error { box-shadow: 0 0 0 3px rgba(200,16,46,.18); }

@@ -5,7 +5,7 @@ Aplicación web local para registrar y consultar reservas de aulas por fecha.
 ## Uso
 
 1. Abre `index.html` en un navegador moderno.
-2. En **Nueva reserva**, selecciona fecha, piso, aula y horario.
+2. En **Nueva reserva**, selecciona una o varias fechas, elige el aula directamente desde la guía visual por piso y completa el horario.
 3. Completa los datos de la actividad y guarda la reserva. El formulario se limpiará automáticamente para registrar la siguiente.
 4. Copia el mensaje preparado o usa **Copiar formato y abrir correo**. Cuando se abra Outlook u otra aplicación de correo, pega el cuadro con **Ctrl + V**.
 
@@ -18,6 +18,8 @@ Si se abre directamente el archivo `index.html` desde una computadora, la aplica
 El repositorio incluye `netlify.toml`, una función en `netlify/functions/reservations.mjs` y la dependencia oficial `@netlify/blobs`. En Netlify no se necesita comando de compilación y el directorio de publicación es `.`.
 
 Los calendarios semanal y mensual incluyen la marca o departamento de cada reserva. El calendario mensual también muestra el total de reservas, asistentes y aulas utilizadas. La opción **Copiar formato y abrir correo** coloca el cuadro completo en el portapapeles y abre la aplicación de correo sin descargar archivos que activen advertencias del navegador.
+
+El Dashboard permite comparar el balance general —una ponderación equilibrada entre horas y personas— o analizar únicamente horas o personas. Los motivos históricos se normalizan automáticamente: las inducciones se muestran como **Inducción corporativa**, las reuniones como **Otro** y RRHH se integra en **CAR — Recursos Humanos**.
 
 ## Espacios configurados
 

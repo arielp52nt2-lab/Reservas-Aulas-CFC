@@ -135,13 +135,24 @@
                   <div class="date-add-row">
                     <input id="date" name="date" type="date" aria-label="Fecha para añadir" />
                     <button class="button button-secondary" id="add-date" type="button">Añadir fecha</button>
+                    <button class="button button-secondary" id="multi-date-toggle" type="button" aria-expanded="false">Seleccionar varias</button>
+                  </div>
+                  <div id="multi-date-calendar" class="multi-date-calendar is-hidden" aria-label="Selector de varias fechas">
+                    <div class="multi-date-calendar-toolbar">
+                      <button type="button" id="multi-date-previous" aria-label="Mes anterior">‹</button>
+                      <strong id="multi-date-month"></strong>
+                      <button type="button" id="multi-date-next" aria-label="Mes siguiente">›</button>
+                    </div>
+                    <div class="multi-date-weekdays" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
+                    <div id="multi-date-days" class="multi-date-days"></div>
+                    <small>Selecciona o desmarca hasta 7 fechas. Los fines de semana y feriados permanecen bloqueados.</small>
                   </div>
                   <input id="end-date" name="end-date" type="hidden" />
                   <div id="selected-dates" class="selected-dates" aria-live="polite"></div>
                   <small class="field-help">Añade hasta 7 fechas, seguidas o separadas. No se admiten fines de semana ni feriados.</small>
                   <small class="field-error"></small>
                 </div>
-                <label class="field">
+                <label class="field room-select-fallback is-hidden" aria-hidden="true">
                   <span>Piso <strong>*</strong></span>
                   <select id="floor" name="floor" required>
                     <option value="">Selecciona un piso</option>
@@ -152,33 +163,34 @@
                   </select>
                   <small class="field-error"></small>
                 </label>
-                <label class="field">
+                <label class="field room-select-fallback is-hidden" aria-hidden="true">
                   <span>Aula <strong>*</strong></span>
                   <select id="room" name="room" required disabled>
                     <option value="">Selecciona primero el piso</option>
                   </select>
-                  <small id="room-details" class="field-help"></small>
                   <small class="field-error"></small>
                 </label>
               </div>
-              <aside class="room-guide" aria-label="Guía completa de pisos, aulas y aforos">
+              <p class="room-guide-instruction">Selecciona el aula directamente en la guía. El piso se asignará automáticamente.</p>
+              <aside class="room-guide room-selector-guide" aria-label="Selecciona un aula por piso">
                 <div class="floor-guide-card">
                   <strong>Piso 1</strong>
-                  <ul><li><span>Atenea</span><b>24 personas</b><small>Centro de cómputo</small></li><li><span>Manuela Sáenz</span><b>60 personas</b><small>Sala de capacitación</small></li></ul>
+                  <ul><li><button type="button" class="room-select-card" data-floor="Piso 1" data-room="Atenea"><span>Atenea</span><b>24 personas</b><small>Centro de cómputo</small></button></li><li><button type="button" class="room-select-card" data-floor="Piso 1" data-room="Manuela Sáenz"><span>Manuela Sáenz</span><b>60 personas</b><small>Sala de capacitación</small></button></li></ul>
                 </div>
                 <div class="floor-guide-card">
                   <strong>Piso 2</strong>
-                  <ul><li><span>Albert Einstein</span><b>40 personas</b><small>Sala de capacitación</small></li><li><span>Platón</span><b>25 personas</b><small>Sala de meditación · Autorización CFC</small></li></ul>
+                  <ul><li><button type="button" class="room-select-card" data-floor="Piso 2" data-room="Albert Einstein"><span>Albert Einstein</span><b>40 personas</b><small>Sala de capacitación</small></button></li><li class="requires-authorization"><button type="button" class="room-select-card" data-floor="Piso 2" data-room="Platón"><span>Platón</span><b>25 personas</b><small>Sala de meditación</small><em>Requiere confirmación del CFC</em></button></li></ul>
                 </div>
                 <div class="floor-guide-card">
                   <strong>Piso 3</strong>
-                  <ul><li><span>Sócrates</span><b>12 personas</b><small>Sala de conferencias</small></li><li><span>Leonardo da Vinci</span><b>25 personas</b><small>Sala multiuso</small></li></ul>
+                  <ul><li><button type="button" class="room-select-card" data-floor="Piso 3" data-room="Sócrates"><span>Sócrates</span><b>12 personas</b><small>Sala de conferencias</small></button></li><li><button type="button" class="room-select-card" data-floor="Piso 3" data-room="Leonardo da Vinci"><span>Leonardo da Vinci</span><b>25 personas</b><small>Sala multiuso</small></button></li></ul>
                 </div>
                 <div class="floor-guide-card">
                   <strong>Piso 4</strong>
-                  <ul><li><span>Aristóteles</span><b>40 a 105 personas</b><small>Auditorio · Autorización CFC</small></li></ul>
+                  <ul><li class="requires-authorization"><button type="button" class="room-select-card" data-floor="Piso 4" data-room="Aristóteles"><span>Aristóteles</span><b>40 a 105 personas</b><small>Auditorio</small><em>Requiere confirmación del CFC</em></button></li></ul>
                 </div>
               </aside>
+              <p id="room-details" class="field-help room-selection-summary"></p>
               <div id="authorization-panel" class="authorization-panel is-hidden">
                 <strong>Esta aula requiere autorización previa del equipo CFC.</strong>
                 <label><input id="authorization-confirm" type="checkbox" /> Entiendo que la solicitud quedará pendiente de confirmación.</label>
@@ -229,7 +241,6 @@
                     <label><input type="checkbox" name="brands" value="Tropiburger" /> <span>Tropiburger</span></label>
                     <label><input type="checkbox" name="brands" value="Il Cappo" /> <span>Il Cappo</span></label>
                     <label><input type="checkbox" name="brands" value="El Español" /> <span>El Español</span></label>
-                    <label><input type="checkbox" name="brands" value="RRHH" /> <span>RRHH</span></label>
                     <label><input type="checkbox" name="brands" value="CAR" /> <span>CAR</span></label>
                   </div>
                   <small class="field-error"></small>
@@ -249,8 +260,8 @@
                   <span>Motivo de la reunión <strong>*</strong></span>
                   <select id="meeting-type" required>
                     <option value="">Selecciona un motivo</option>
-                    <option>Assessment</option><option>Inducción</option><option>Defensa PyG</option>
-                    <option>Capacitación</option><option>Reunión</option><option>Precomité</option>
+                    <option>Assessment</option><option>Inducción corporativa</option><option>Defensa PyG</option>
+                    <option>Capacitación</option><option>Precomité</option>
                     <option>Evaluaciones</option><option>Entrevistas</option><option>GBR</option>
                     <option>Taller</option><option>Otro</option>
                   </select>
@@ -266,7 +277,7 @@
                   <select id="room-layout" required>
                     <option value="">Selecciona una distribución</option>
                     <option>Espina</option><option>U</option><option>Auditorio</option>
-                    <option>Célula</option><option>Media célula</option><option>Aula</option>
+                    <option>Célula</option><option>Media célula</option><option>Aula</option><option>Sala de reuniones</option>
                   </select>
                   <small class="field-error"></small>
                 </label>
@@ -461,6 +472,14 @@
               <option value="year">Este año</option>
             </select>
           </label>
+          <label class="dashboard-period-field">
+            <span>Balance</span>
+            <select id="dashboard-metric">
+              <option value="general">General: horas + personas</option>
+              <option value="hours">Solo horas</option>
+              <option value="people">Solo personas</option>
+            </select>
+          </label>
           </div>
         </div>
 
@@ -468,7 +487,7 @@
           <article class="dashboard-total-card dashboard-total-hours">
             <span>Horas totales utilizadas</span>
             <strong id="dashboard-total-hours">0</strong>
-            <small>sin duplicar reservas multimarca</small>
+            <small>total del período seleccionado</small>
           </article>
           <article class="dashboard-total-card dashboard-total-people">
             <span>Personas registradas</span>
@@ -478,13 +497,13 @@
           <article class="dashboard-total-card dashboard-total-brands">
             <span>Marcas con actividad</span>
             <strong id="dashboard-active-brands">0</strong>
-            <small>de 14 marcas y departamentos</small>
+            <small>de 13 marcas y departamentos</small>
           </article>
         </div>
 
         <div class="dashboard-note card">
-          <strong>Reservas multimarca:</strong>
-          <span>las horas y las personas se acreditan completas a cada marca seleccionada; el balance general cuenta cada reserva una sola vez.</span>
+          <strong>Balance general:</strong>
+          <span>combina en partes iguales el porcentaje de horas utilizadas y el porcentaje de personas registradas.</span>
           <p id="dashboard-unclassified" class="dashboard-unclassified is-hidden"></p>
         </div>
 
